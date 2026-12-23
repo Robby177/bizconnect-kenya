@@ -72,7 +72,6 @@ export default function Owner() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState("unpaid");
-  const [paymentPhone, setPaymentPhone] = useState("");
 
   async function load() {
     setMessage("");
@@ -110,7 +109,6 @@ export default function Owner() {
       setPaymentStatus(paymentData.status || "unpaid");
       // Keep application inputs blank on a fresh visit. Saved details remain server-side
       // and are only used after the applicant explicitly verifies a successful payment.
-      if (paymentData.phone) setPaymentPhone(paymentData.phone);
     }
   }
 
@@ -133,7 +131,6 @@ export default function Owner() {
       });
       const data = await readJson(response);
       setPaymentStatus(data.status || "pending");
-      setPaymentPhone(business.phone);
       setMessage(data.message || "M-Pesa prompt sent. Complete payment, then check status.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not start payment.");
@@ -150,8 +147,6 @@ export default function Owner() {
       const data = await readJson(response);
       setPaymentStatus(data.status || "unpaid");
       const application = data.application || { ...business, phone: data.phone || business.phone };
-      if (data.application) setBusiness(data.application);
-      if (data.phone) setPaymentPhone(data.phone);
       if (data.status === "paid") {
         const submitResponse = await fetch("/api/owner", {
           method: "POST",
