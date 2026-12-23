@@ -78,7 +78,7 @@ export default function Owner() {
       const paymentResponse = await fetch("/api/owner/payment", { cache: "no-store" });
       const paymentData = await readJson(paymentResponse);
       setPaymentStatus(paymentData.status || "unpaid");
-      if (paymentData.phone) { setPaymentPhone(paymentData.phone); setBusiness((current) => ({ ...current, phone: paymentData.phone })); }
+      if (paymentData.application) { setBusiness(paymentData.application); setPaymentPhone(paymentData.application.phone); } else if (paymentData.phone) { setPaymentPhone(paymentData.phone); setBusiness((current) => ({ ...current, phone: paymentData.phone })); }
     }
   }
 
@@ -97,7 +97,7 @@ export default function Owner() {
       const response = await fetch("/api/owner/payment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: business.phone }),
+        body: JSON.stringify({ phone: business.phone, application: business }),
       });
       const data = await readJson(response);
       setPaymentStatus(data.status || "pending");
@@ -117,12 +117,14 @@ export default function Owner() {
       const response = await fetch("/api/owner/payment", { cache: "no-store" });
       const data = await readJson(response);
       setPaymentStatus(data.status || "unpaid");
-      if (data.phone) { setPaymentPhone(data.phone); setBusiness((current) => ({ ...current, phone: data.phone })); }
+      const application = data.application || { ...business, phone: data.phone || business.phone };
+      if (data.application) setBusiness(data.application);
+      if (data.phone) setPaymentPhone(data.phone);
       if (data.status === "paid") {
         const submitResponse = await fetch("/api/owner", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(business),
+          body: JSON.stringify(application),
         });
         const submitted = await readJson(submitResponse);
         setStatus(submitted.status || "pending");
