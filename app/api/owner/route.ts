@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth/server";
 import { sql } from "@/lib/db";
-import { initiateBizConnectFee, normalizeKenyanPhone } from "@/lib/mpesa";
+import { normalizeKenyanPhone } from "@/lib/mpesa";
 
 export const runtime = "nodejs";
 
@@ -82,38 +82,37 @@ export async function POST(request: Request) {
       description = excluded.description, phone = excluded.phone, location = excluded.location
   `;
 
-  const [business] = await sql`
-    select id, application_payment_status from businesses where owner_user_id = ${user.id} limit 1
+  const [existingBusiness] = await sql`
+    select id from businesses where owner_user_id = ${user.id} limit 1
   `;
   const [profile] = await sql`
     select approval_status from profiles where user_id = ${user.id} limit 1
   `;
-  if (profile.approval_status === "approved") return NextResponse.json({ status: "approved" });
-  if (business.application_payment_status === "paid") return NextResponse.json({ status: "pending", message: "Payment is confirmed. Your application is awaiting admin approval." });
+  if (profile?.approval_status === "approved") return NextResponse.json({ status: "approved" });
+  if (existingBusiness) return NextResponse.json({ error: "An application already exists for this account." }, { status: 409 });
 
-  const accountReference = `BIZ${randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-  const [payment] = await sql`
-    insert into business_application_payments (owner_user_id, business_id, amount_kes, phone_number, account_reference, status)
-    values (${user.id}, ${business.id}, 100, ${phone}, ${accountReference}, 'initiated')
+  const [paidPayment] = await sql`
+    select id from business_application_payments
+    where owner_user_id = ${user.id} and phone_number = ${phone}
+      and status = 'paid' and consumed_at is null
+    order by created_at desc limit 1
+  `;
+  if (!paidPayment) return NextResponse.json({ error: "Pay the KES 100 application fee and wait for Safaricom confirmation before applying." }, { status: 402 });
+
+  await sql`
+    insert into profiles (user_id, email, full_name, role, approval_status)
+    values (${user.id}, ${email}, ${user.name || email}, 'owner', 'pending')
+    on conflict (user_id) do update set role = 'owner', approval_status = 'pending'
+  `;
+  const [business] = await sql`
+    insert into businesses (owner_user_id, name, description, phone, location, application_payment_status)
+    values (${user.id}, ${name}, ${description}, ${phone}, ${location}, 'paid')
     returning id
   `;
-  try {
-    const stk = await initiateBizConnectFee(phone, accountReference);
-    await sql`
-      update business_application_payments
-      set merchant_request_id = ${stk.merchantRequestId}, checkout_request_id = ${stk.checkoutRequestId},
-          status = 'pending', updated_at = now()
-      where id = ${payment.id}
-    `;
-    await sql`
-      update businesses set application_payment_status = 'pending',
-        application_payment_checkout_id = ${stk.checkoutRequestId}
-      where id = ${business.id}
-    `;
-    return NextResponse.json({ status: "payment_pending", message: "M-Pesa payment prompt sent. Enter your M-Pesa PIN to pay KES 100, then check your application status." });
-  } catch (error) {
-    await sql`update business_application_payments set status = 'failed', result_description = ${error instanceof Error ? error.message : "STK request failed"}, updated_at = now() where id = ${payment.id}`;
-    await sql`update businesses set application_payment_status = 'failed' where id = ${business.id}`;
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not start M-Pesa payment." }, { status: 502 });
-  }
+  await sql`
+    update business_application_payments
+    set business_id = ${business.id}, consumed_at = now()
+    where id = ${paidPayment.id} and consumed_at is null and status = 'paid'
+  `;
+  return NextResponse.json({ status: "pending", message: "Your paid application has been submitted and is awaiting admin approval." });
 }
