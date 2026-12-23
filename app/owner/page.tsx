@@ -47,6 +47,7 @@ export default function Owner() {
     price_kes: "",
     image_url: "",
   });
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -109,16 +110,36 @@ export default function Owner() {
     setBusy(true);
     setMessage("");
     try {
+      if (!imageFile) throw new Error("Please choose a product photo.");
+      if (imageFile.size > 5 * 1024 * 1024) throw new Error("Image must be smaller than 5 MB.");
+      if (!["image/jpeg", "image/png", "image/webp"].includes(imageFile.type)) {
+        throw new Error("Choose a JPG, PNG or WebP image.");
+      }
+      const uploadResponse = await fetch("/api/owner/upload-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contentType: imageFile.type, size: imageFile.size }),
+      });
+      const upload = await readJson(uploadResponse);
+      const putResponse = await fetch(upload.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": imageFile.type },
+        body: imageFile,
+      });
+      if (!putResponse.ok) throw new Error("Photo upload failed. Please try again.");
       const response = await fetch("/api/owner/products", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(product),
+        body: JSON.stringify({ ...product, image_url: upload.imageUrl }),
       });
       const data = await readJson(response);
       if (!data.product) throw new Error("The server did not return the saved product.");
       setProducts((current) => [data.product, ...current]);
       setProduct({ name: "", description: "", price_kes: "", image_url: "" });
-      setMessage("Product published successfully.");
+      setImageFile(null);
+      const fileInput = document.getElementById("product-image") as HTMLInputElement | null;
+      if (fileInput) fileInput.value = "";
+      setMessage("Product photo uploaded and product published successfully.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save product.");
     } finally {
@@ -213,12 +234,14 @@ export default function Owner() {
                 </div>
               </div>
               <div className="field">
-                <label htmlFor="product-description">Description</label>
+                <label htmlFor="product-description">Description (optional)</label>
                 <textarea id="product-description" rows={2} maxLength={1000} value={product.description} onChange={(event) => setProduct({ ...product, description: event.target.value })} />
               </div>
               <div className="field">
-                <label htmlFor="product-image">Product image URL (optional)</label>
-                <input id="product-image" type="url" value={product.image_url} onChange={(event) => setProduct({ ...product, image_url: event.target.value })} placeholder="https://…" />
+                <label htmlFor="product-image">Upload product photo (required)</label>
+                <input id="product-image" type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => setImageFile(event.target.files?.[0] ?? null)} />
+                <small className="muted">JPG, PNG or WebP. Maximum file size: 5 MB.</small>
+                {imageFile && <small className="muted">Selected: {imageFile.name}</small>}
               </div>
               <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Publish product"}</button>
             </form>
