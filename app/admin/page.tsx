@@ -14,6 +14,7 @@ type Owner = {
 const PORTALS = [
   { label: "Customer marketplace", path: "/shop", description: "Customers browse published products." },
   { label: "Marketplace layout planner", path: "/admin/marketplace", description: "Design and preview the customer marketplace before publishing." },
+  { label: "Business owner portal preview", path: "/admin/owner-portal", description: "Preview the owner workspace, WhatsApp contact section, and product upload boxes." },
   { label: "Business-owner portal", path: "/owner", description: "Owners apply and manage their products." },
   { label: "Admin portal", path: "/admin", description: "Return to platform administration." },
 ];
