@@ -13,6 +13,17 @@ type Product = {
   is_available: boolean;
 };
 
+type MarketplaceProduct = {
+  id: string;
+  name: string;
+  description?: string | null;
+  price_kes: string | number;
+  size?: string | null;
+  image_url?: string | null;
+  business_name?: string | null;
+  whatsapp_phone?: string | null;
+};
+
 type Business = {
   name: string;
   description: string;
@@ -48,6 +59,12 @@ export default function Owner() {
     location: "",
   });
   const [products, setProducts] = useState<Product[]>([]);
+  const [marketplaceProducts, setMarketplaceProducts] = useState<MarketplaceProduct[]>([]);
+  const [selectedOrderProduct, setSelectedOrderProduct] = useState<MarketplaceProduct | null>(null);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerLocation, setCustomerLocation] = useState("");
+  const [orderQuantity, setOrderQuantity] = useState("1");
   const [productForms, setProductForms] = useState<ProductDraft[]>([
     { key: 1, name: "", description: "", price_kes: "", size: "", imageFile: null },
   ]);
@@ -78,6 +95,15 @@ export default function Owner() {
     if (data.business) setBusiness(data.business);
     if (Array.isArray(data.products)) setProducts(data.products);
     setStatus(data.status);
+    if (data.status === "approved") {
+      try {
+        const marketplaceResponse = await fetch("/api/products", { cache: "no-store" });
+        const marketplaceData = await readJson(marketplaceResponse);
+        setMarketplaceProducts(Array.isArray(marketplaceData.products) ? marketplaceData.products : []);
+      } catch {
+        setMarketplaceProducts([]);
+      }
+    }
     if (data.status === "not_registered") {
       const paymentResponse = await fetch("/api/owner/payment", { cache: "no-store" });
       const paymentData = await readJson(paymentResponse);
@@ -274,6 +300,57 @@ export default function Owner() {
     }
   }
 
+  function sendOrderForCustomer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedOrderProduct?.whatsapp_phone) {
+      setMessage("This seller has not added a WhatsApp contact yet.");
+      return;
+    }
+    const name = customerName.trim();
+    const rawPhone = customerPhone.trim().replace(/\\D/g, "");
+    const phone = rawPhone.startsWith("0") ? "254" + rawPhone.slice(1) : rawPhone.startsWith("254") ? rawPhone : rawPhone;
+    const quantity = Number(orderQuantity);
+    if (!name || name.length > 100) {
+      setMessage("Enter the customer's name (maximum 100 characters).");
+      return;
+    }
+    if (!/^254\\d{9}$/.test(phone)) {
+      setMessage("Enter a valid Kenyan customer phone number, for example 0712345678.");
+      return;
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
+      setMessage("Choose a quantity from 1 to 999.");
+      return;
+    }
+    const price = Number(selectedOrderProduct.price_kes);
+    const total = price * quantity;
+    if (!Number.isFinite(total) || total <= 0) {
+      setMessage("This product has an invalid price. Please try another listing.");
+      return;
+    }
+    const message = [
+      "Hello, I am placing an order on behalf of a customer through BizConnect Kenya.",
+      "Customer: " + name,
+      "Customer phone: +" + phone,
+      "Product: " + selectedOrderProduct.name,
+      "Business: " + (selectedOrderProduct.business_name || "BizConnect seller"),
+      "Quantity: " + quantity,
+      "Unit price: KES " + price.toLocaleString("en-KE"),
+      "Estimated total: KES " + total.toLocaleString("en-KE"),
+      customerLocation.trim() ? "Delivery / collection location: " + customerLocation.trim() : "",
+      "Please confirm availability, delivery and payment arrangements with the customer."
+    ].filter(Boolean).join("\\n");
+    const sellerPhone = selectedOrderProduct.whatsapp_phone.replace(/\\D/g, "");
+    const url = "https://wa.me/" + sellerPhone + "?text=" + encodeURIComponent(message);
+    window.open(url, "_blank", "noopener,noreferrer");
+    setMessage("Order details prepared for the seller in WhatsApp. Confirm the order with the seller before promising delivery or payment.");
+    setSelectedOrderProduct(null);
+    setCustomerName("");
+    setCustomerPhone("");
+    setCustomerLocation("");
+    setOrderQuantity("1");
+  }
+
   async function signOut() {
     setBusy(true);
     try {
@@ -413,6 +490,67 @@ export default function Owner() {
               </div>
               <p className="muted owner-product-hint">Each box creates a separate product listing. You can add several products and publish them together.</p>
             </form>
+          </section>
+          <section className="panel">
+            <div className="pagehead" style={{ marginBottom: 12 }}>
+              <div>
+                <h2>Customer marketplace</h2>
+                <p className="muted">Browse products from other BizConnect businesses and place an order on behalf of a customer.</p>
+              </div>
+              <a className="btn secondary" href="/shop">Open full marketplace</a>
+            </div>
+            {marketplaceProducts.length === 0 ? (
+              <p className="muted">No marketplace products are available right now. Try again later or open the full marketplace.</p>
+            ) : (
+              <div className="productgrid">
+                {marketplaceProducts.map((item) => (
+                  <article className="product" key={item.id}>
+                    {item.image_url ? <img src={item.image_url} alt={item.name} /> : <div className="notice muted">Product image unavailable</div>}
+                    <div className="productbody">
+                      <div className="muted">{item.business_name || "BizConnect business"}</div>
+                      <h3>{item.name}</h3>
+                      {item.size && <p className="muted">Size: {item.size}</p>}
+                      {item.description && <p className="muted">{item.description}</p>}
+                      <strong className="price">KES {Number(item.price_kes).toLocaleString("en-KE")}</strong>
+                      <button className="btn" type="button" disabled={!item.whatsapp_phone} onClick={() => { setSelectedOrderProduct(item); setMessage(""); }}>
+                        {item.whatsapp_phone ? "Order for a customer" : "Seller contact unavailable"}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+            {selectedOrderProduct && (
+              <form className="panel" onSubmit={sendOrderForCustomer} style={{ marginTop: 18 }}>
+                <h3>Order for a customer</h3>
+                <p className="muted">{selectedOrderProduct.name} · {selectedOrderProduct.business_name || "BizConnect seller"}</p>
+                <div className="grid2">
+                  <div className="field">
+                    <label htmlFor="market-customer-name">Customer name</label>
+                    <input id="market-customer-name" required maxLength={100} value={customerName} onChange={(event) => setCustomerName(event.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="market-customer-phone">Customer phone</label>
+                    <input id="market-customer-phone" type="tel" inputMode="tel" required maxLength={20} placeholder="0712345678" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} />
+                  </div>
+                </div>
+                <div className="grid2">
+                  <div className="field">
+                    <label htmlFor="market-order-quantity">Quantity</label>
+                    <input id="market-order-quantity" type="number" min="1" max="999" step="1" required value={orderQuantity} onChange={(event) => setOrderQuantity(event.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="market-customer-location">Delivery / collection location (optional)</label>
+                    <input id="market-customer-location" maxLength={160} value={customerLocation} onChange={(event) => setCustomerLocation(event.target.value)} />
+                  </div>
+                </div>
+                <p className="muted">The order message will be sent to the seller's WhatsApp. The seller must confirm stock, delivery and payment with the customer.</p>
+                <div className="owner-product-form-actions">
+                  <button className="btn secondary" type="button" onClick={() => setSelectedOrderProduct(null)}>Cancel</button>
+                  <button className="btn" type="submit">Continue to seller on WhatsApp</button>
+                </div>
+              </form>
+            )}
           </section>
           <section className="panel">
             <h2>Your products</h2>
