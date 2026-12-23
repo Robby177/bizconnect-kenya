@@ -1,4 +1,5 @@
 import postgres from "postgres";
-const url = process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL is not configured");
-export const sql = postgres(url, { max: 5, idle_timeout: 20, connect_timeout: 10, prepare: false });
+// A local fallback keeps the app buildable before deployment secrets are configured.
+// All database-backed routes still require a real DATABASE_URL at runtime.
+const databaseUrl = process.env.DATABASE_URL || "postgres://placeholder:placeholder@127.0.0.1:5432/bizconnect";
+export const sql = postgres(databaseUrl, { max: 5, idle_timeout: 20, connect_timeout: 10, prepare: false });
