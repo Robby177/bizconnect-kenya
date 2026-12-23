@@ -260,7 +260,7 @@ export default function Owner() {
             <div className="grid2">
               <div className="field">
                 <label htmlFor="business-phone">M-Pesa phone number</label>
-                <input id="business-phone" type="tel" required maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="0712345678" />
+                <input id="business-phone" type="tel" required disabled={paymentStatus === "pending" || paymentStatus === "paid"} maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="0712345678" />
               </div>
               <div className="field">
                 <label htmlFor="business-location">Location (optional)</label>
