@@ -22,17 +22,18 @@ export async function POST(request: NextRequest) {
   const metadata = Object.fromEntries(items.map((item: any) => [String(item.Name), item.Value]));
   const amount = Number(metadata.Amount ?? 0);
   const receipt = metadata.MpesaReceiptNumber ? String(metadata.MpesaReceiptNumber) : null;
+  const callbackPhone = metadata.PhoneNumber ? String(metadata.PhoneNumber) : null;
   const description = String(callback?.ResultDesc ?? "");
 
   const [payment] = await sql`
-    select id, business_id, status from business_application_payments
+    select id, business_id, status, phone_number from business_application_payments
     where checkout_request_id = ${checkoutId} limit 1
   `;
   if (!payment || payment.status === "paid") {
     return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });
   }
 
-  if (resultCode === 0 && amount === 100 && receipt) {
+  if (resultCode === 0 && amount === 100 && receipt && callbackPhone === payment.phone_number) {
     await sql`
       update business_application_payments set status = 'paid', result_code = 0,
         result_description = ${description}, mpesa_receipt_number = ${receipt}, updated_at = now()
