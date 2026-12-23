@@ -97,10 +97,11 @@ export default function Owner() {
       const response = await fetch("/api/owner/payment", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: paymentPhone }),
+        body: JSON.stringify({ phone: business.phone }),
       });
       const data = await readJson(response);
       setPaymentStatus(data.status || "pending");
+      setPaymentPhone(business.phone);
       setMessage(data.message || "M-Pesa prompt sent. Complete payment, then check status.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not start payment.");
@@ -117,11 +118,20 @@ export default function Owner() {
       const data = await readJson(response);
       setPaymentStatus(data.status || "unpaid");
       if (data.phone) { setPaymentPhone(data.phone); setBusiness((current) => ({ ...current, phone: data.phone })); }
-      setMessage(data.status === "paid"
-        ? "Payment confirmed. Your business application form is now unlocked."
-        : data.status === "pending"
+      if (data.status === "paid") {
+        const submitResponse = await fetch("/api/owner", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(business),
+        });
+        const submitted = await readJson(submitResponse);
+        setStatus(submitted.status || "pending");
+        setMessage(submitted.message || "Payment confirmed and your application has been submitted for review.");
+      } else {
+        setMessage(data.status === "pending"
           ? "Payment is not confirmed yet. Complete the M-Pesa prompt and check again."
           : "No successful payment found yet. You can request another M-Pesa prompt.");
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not check payment.");
     } finally {
@@ -231,34 +241,18 @@ export default function Owner() {
             });
           }}>Try again</button>
         </section>
-      ) : status === "not_registered" && paymentStatus !== "paid" ? (
+      ) : status === "not_registered" ? (
         <section className="panel">
-          <span className="tag">Step 1 of 2 · Payment required</span>
-          <h2>Pay KES 100 before applying</h2>
-          <p className="muted">Pay the one-time, non-refundable KES 100 business listing application fee first. After Safaricom confirms payment, the application form will unlock.</p>
+          <span className="tag">Business owner application</span>
+          <h2>Tell us about your business</h2>
+          <p className="muted">Complete the application form first. When you continue, we'll send a KES 100 M-Pesa payment request to your phone. Your application is submitted only after payment is confirmed.</p>
           <form onSubmit={startPayment}>
-            <div className="field">
-              <label htmlFor="prepay-phone">M-Pesa phone number</label>
-              <input id="prepay-phone" type="tel" required maxLength={40} value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712345678" />
-            </div>
-            <button className="btn" type="submit" disabled={busy}>{busy ? "Sending M-Pesa prompt…" : "Pay KES 100 to continue"}</button>
-          </form>
-          {paymentStatus === "pending" && <p className="muted">A payment request is pending. Enter your M-Pesa PIN on your phone.</p>}
-          {paymentStatus === "failed" && <p className="muted">The last payment was not completed. You can request a new prompt.</p>}
-          <button className="btn secondary" type="button" disabled={busy} onClick={checkPayment}>I've paid — verify payment</button>
-        </section>
-      ) : status === "not_registered" && paymentStatus === "paid" ? (
-        <section className="panel">
-          <span className="tag">Step 2 of 2 · Payment confirmed</span>
-          <h2>Apply to list your business</h2>
-          <p className="muted">Your KES 100 payment is confirmed. Complete the form below to submit your business for admin review.</p>
-          <form onSubmit={apply}>
             <div className="field">
               <label htmlFor="business-name">Business name</label>
               <input id="business-name" required maxLength={120} value={business.name} onChange={(event) => setBusiness({ ...business, name: event.target.value })} />
             </div>
             <div className="field">
-              <label htmlFor="business-description">Business description</label>
+              <label htmlFor="business-description">Business description (optional)</label>
               <textarea id="business-description" rows={3} maxLength={1000} value={business.description} onChange={(event) => setBusiness({ ...business, description: event.target.value })} />
             </div>
             <div className="grid2">
@@ -267,13 +261,19 @@ export default function Owner() {
                 <input id="business-phone" type="tel" required maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="0712345678" />
               </div>
               <div className="field">
-                <label htmlFor="business-location">Location</label>
+                <label htmlFor="business-location">Location (optional)</label>
                 <input id="business-location" maxLength={120} value={business.location} onChange={(event) => setBusiness({ ...business, location: event.target.value })} placeholder="Town / County" />
               </div>
             </div>
-            <p className="muted">Your payment has already been confirmed. Submitting this form sends your application to the BizConnect admin for review.</p>
-            <button className="btn" type="submit" disabled={busy}>{busy ? "Submitting application…" : "Submit business application"}</button>
+            <div className="notice">
+              <strong>Application fee: KES 100</strong>
+              <p className="muted">After you continue, an M-Pesa STK prompt will appear on the phone number above. Enter your PIN to pay.</p>
+            </div>
+            <button className="btn" type="submit" disabled={busy}>{busy ? "Sending payment request…" : paymentStatus === "pending" ? "Resume KES 100 payment" : "Continue to KES 100 payment"}</button>
           </form>
+          {paymentStatus === "pending" && <p className="muted">Payment request pending. Complete the M-Pesa prompt, then tap below to verify and submit your application.</p>}
+          {paymentStatus === "failed" && <p className="muted">The previous payment was not completed. You can try again.</p>}
+          <button className="btn secondary" type="button" disabled={busy} onClick={checkPayment}>I've paid — verify and submit application</button>
         </section>
       ) : status === "pending" ? (
         <section className="panel">
