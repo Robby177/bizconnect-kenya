@@ -15,11 +15,11 @@ export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   const [payment] = await sql`
-    select status, phone_number from business_application_payments
+    select status, phone_number, business_name, business_description, business_location from business_application_payments
     where owner_user_id = ${user.id} and business_id is null and consumed_at is null
-    order by created_at desc limit 1
+    order by case status when 'paid' then 0 when 'pending' then 1 else 2 end, created_at desc limit 1
   `;
-  return NextResponse.json({ status: payment?.status || "unpaid", phone: payment?.phone_number || null });
+  return NextResponse.json({ status: payment?.status || "unpaid", phone: payment?.phone_number || null, application: payment?.business_name ? { name: payment.business_name, description: payment.business_description || "", phone: payment.phone_number, location: payment.business_location || "" } : null });
 }
 
 export async function POST(request: Request) {
@@ -33,6 +33,14 @@ export async function POST(request: Request) {
   try { phone = normalizeKenyanPhone(String(body.phone ?? "")); }
   catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid phone number." }, { status: 400 }); }
 
+  const application = body.application && typeof body.application === "object" ? body.application as Record<string, unknown> : {};
+  const businessName = String(application.name ?? "").trim();
+  const businessDescription = String(application.description ?? "").trim();
+  const businessLocation = String(application.location ?? "").trim();
+  if (!businessName || businessName.length > 120 || businessDescription.length > 1000 || businessLocation.length > 120) {
+    return NextResponse.json({ error: "Please complete a valid business application before paying." }, { status: 400 });
+  }
+
   const [profile] = await sql`
     insert into profiles (user_id, email, full_name, role, approval_status)
     values (${user.id}, ${user.email.trim().toLowerCase()}, ${user.name || user.email}, 'customer', 'approved')
@@ -42,15 +50,17 @@ export async function POST(request: Request) {
   const [latest] = await sql`
     select id, status from business_application_payments
     where owner_user_id = ${profile.user_id} and business_id is null and consumed_at is null
-    order by created_at desc limit 1
+    order by case status when 'paid' then 0 when 'pending' then 1 else 2 end, created_at desc limit 1
   `;
-  if (latest?.status === "paid") return NextResponse.json({ status: "paid", message: "Your KES 100 payment is already confirmed. Continue with your application." });
-  if (latest?.status === "pending") return NextResponse.json({ status: "pending", message: "A payment prompt is already pending. Complete it on your phone, then verify payment." });
+  if (latest?.status === "paid" || latest?.status === "pending") {
+    await sql`update business_application_payments set business_name = ${businessName}, business_description = ${businessDescription}, business_location = ${businessLocation}, updated_at = now() where id = ${latest.id} and consumed_at is null`;
+    return NextResponse.json({ status: latest.status, message: latest.status === "paid" ? "Your KES 100 payment is already confirmed. Verify payment to submit your saved application." : "A payment prompt is already pending. Complete it on your phone, then verify payment." });
+  }
 
   const accountReference = `BIZ${randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
   const [payment] = await sql`
-    insert into business_application_payments (owner_user_id, business_id, amount_kes, phone_number, account_reference, status)
-    values (${user.id}, null, 100, ${phone}, ${accountReference}, 'initiated')
+    insert into business_application_payments (owner_user_id, business_id, amount_kes, phone_number, account_reference, status, business_name, business_description, business_location)
+    values (${user.id}, null, 100, ${phone}, ${accountReference}, 'initiated', ${businessName}, ${businessDescription}, ${businessLocation})
     returning id
   `;
   try {
