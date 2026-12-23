@@ -111,3 +111,7 @@
 .whatsapp-chat-button{display:flex;width:100%;justify-content:center;margin-top:12px;background:#168b50;color:#fff;text-decoration:none;text-align:center}
 .whatsapp-chat-button:hover{background:#117442;color:#fff}
 @media(max-width:700px){.owner-whatsapp-card{grid-template-columns:1fr}.owner-whatsapp-form{display:grid;grid-template-columns:1fr}.owner-whatsapp-card>small{grid-column:auto}}
+
+/* WhatsApp chat action shown in the private marketplace preview */
+.admin-planner-whatsapp-preview{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin-top:10px;padding:9px 8px;border-radius:9px;background:#168b50;color:#fff;font-size:10px;font-weight:800;line-height:1.35;text-align:center}
+.admin-planner-whatsapp-preview>span{font-size:13px;line-height:1}
