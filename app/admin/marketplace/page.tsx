@@ -61,7 +61,7 @@ function readLayoutDraft(raw: string | null): LayoutDraft {
 }
 
 function formatKes(value: string | number) {
-  const parsed = typeof value === "number" ? value : Number(String(value).replace(/[,\\s]/g, ""));
+  const parsed = typeof value === "number" ? value : Number(String(value).replace(/[ ,\t\n\r]/g, ""));
   return Number.isFinite(parsed) ? new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 }).format(parsed) : String(value || "—");
 }
 
