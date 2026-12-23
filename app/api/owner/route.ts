@@ -18,7 +18,7 @@ export async function GET() {
   }
 
   const businesses = await sql`
-    select id, name, description, phone, location, application_payment_status
+    select id, name, description, phone, whatsapp_phone, location, application_payment_status
     from businesses where owner_user_id = ${user.id} limit 1
   `;
   if (!businesses.length) return NextResponse.json({ status: "not_registered" });
