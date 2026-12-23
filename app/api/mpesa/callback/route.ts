@@ -38,20 +38,24 @@ export async function POST(request: NextRequest) {
         result_description = ${description}, mpesa_receipt_number = ${receipt}, updated_at = now()
       where id = ${payment.id}
     `;
-    await sql`
-      update businesses set application_payment_status = 'paid'
-      where id = ${payment.business_id}
-    `;
+    if (payment.business_id) {
+      await sql`
+        update businesses set application_payment_status = 'paid'
+        where id = ${payment.business_id}
+      `;
+    }
   } else {
     await sql`
       update business_application_payments set status = 'failed', result_code = ${Number.isFinite(resultCode) ? resultCode : null},
         result_description = ${description || "Payment not completed"}, updated_at = now()
       where id = ${payment.id}
     `;
-    await sql`
-      update businesses set application_payment_status = 'failed'
-      where id = ${payment.business_id} and application_payment_checkout_id = ${checkoutId}
-    `;
+    if (payment.business_id) {
+      await sql`
+        update businesses set application_payment_status = 'failed'
+        where id = ${payment.business_id} and application_payment_checkout_id = ${checkoutId}
+      `;
+    }
   }
   return NextResponse.json({ ResultCode: 0, ResultDesc: "Accepted" });
 }
