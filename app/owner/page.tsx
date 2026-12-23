@@ -198,16 +198,31 @@ export default function Owner() {
             </div>
             <div className="grid2">
               <div className="field">
-                <label htmlFor="business-phone">Phone number</label>
-                <input id="business-phone" maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="+254…" />
+                <label htmlFor="business-phone">M-Pesa phone number</label>
+                <input id="business-phone" type="tel" required maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="0712345678" />
               </div>
               <div className="field">
                 <label htmlFor="business-location">Location</label>
                 <input id="business-location" maxLength={120} value={business.location} onChange={(event) => setBusiness({ ...business, location: event.target.value })} placeholder="Town / County" />
               </div>
             </div>
-            <button className="btn" type="submit" disabled={busy}>{busy ? "Submitting…" : "Submit for approval"}</button>
+            <p className="muted">A one-time KES 100 application fee is required. We will send an M-Pesa prompt to the phone number above.</p>
+            <button className="btn" type="submit" disabled={busy}>{busy ? "Sending M-Pesa prompt…" : "Pay KES 100 and submit"}</button>
           </form>
+        </section>
+      ) : status === "payment_pending" ? (
+        <section className="panel">
+          <span className="tag">Payment required</span>
+          <h2>Pay KES 100 to submit your application</h2>
+          <p className="muted">An M-Pesa STK Push will be sent to your phone. Enter your M-Pesa PIN to complete payment. Your application will only reach the admin after Safaricom confirms payment.</p>
+          <form onSubmit={apply}>
+            <div className="field">
+              <label htmlFor="business-phone">M-Pesa phone number</label>
+              <input id="business-phone" type="tel" required maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="0712345678" />
+            </div>
+            <button className="btn" type="submit" disabled={busy}>{busy ? "Sending prompt…" : "Send KES 100 M-Pesa prompt"}</button>
+          </form>
+          <button className="btn secondary" type="button" disabled={busy} onClick={() => { setStatus("loading"); load().catch((error) => { setStatus("error"); setMessage(error instanceof Error ? error.message : "Could not check payment."); }); }}>I've paid — check status</button>
         </section>
       ) : status === "pending" ? (
         <section className="panel">
