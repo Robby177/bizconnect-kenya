@@ -99,3 +99,15 @@
 .owner-product-hint{font-size:12px;line-height:1.5;margin-top:10px}
 @media(max-width:760px){.owner-product-boxes{grid-template-columns:1fr}.owner-product-box{padding:14px}}
 @media(max-width:480px){.owner-product-form-actions{display:grid;grid-template-columns:1fr}.owner-product-form-actions .btn{width:100%}}
+
+/* Business owner WhatsApp contact settings and customer chat action */
+.owner-whatsapp-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,.9fr);gap:14px 24px;align-items:center;margin:22px 0 4px;padding:20px;border:1px solid #cfe6d6;border-radius:16px;background:linear-gradient(135deg,#f2fbf5,#fff)}
+.owner-whatsapp-card h3{font:800 19px Manrope,sans-serif;margin:5px 0}
+.owner-whatsapp-card p{font-size:13px;line-height:1.55;margin:5px 0}
+.owner-whatsapp-form{display:flex;gap:10px;align-items:end}
+.owner-whatsapp-form .field{flex:1;min-width:0;margin:0}
+.owner-whatsapp-form .btn{white-space:nowrap}
+.owner-whatsapp-card>small{grid-column:1/-1}
+.whatsapp-chat-button{display:flex;width:100%;justify-content:center;margin-top:12px;background:#168b50;color:#fff;text-decoration:none;text-align:center}
+.whatsapp-chat-button:hover{background:#117442;color:#fff}
+@media(max-width:700px){.owner-whatsapp-card{grid-template-columns:1fr}.owner-whatsapp-form{display:grid;grid-template-columns:1fr}.owner-whatsapp-card>small{grid-column:auto}}
