@@ -1,2 +1,58 @@
-import {NextResponse} from "next/server";import {auth} from "@/lib/auth/server";import {sql} from "@/lib/db";
-export async function POST(req:Request){const {data}=await auth.getSession();const u=data?.user;if(!u)return NextResponse.json({error:"Sign in required"},{status:401});const p=await sql\`select role,approval_status from profiles where user_id=\${u.id}\`;if(!p.length||p[0].role!=="owner"||p[0].approval_status!=="approved")return NextResponse.json({error:"Approved business owner access required"},{status:403});const b=await sql\`select id from businesses where owner_user_id=\${u.id}\`;if(!b.length)return NextResponse.json({error:"Business profile not found"},{status:404});const body=await req.json();const name=String(body.name||"").trim();const price=Number(body.price_kes);if(!name||!Number.isFinite(price)||price<0)return NextResponse.json({error:"Enter a product name and valid price."},{status:400});const image=String(body.image_url||"");if(image&&!/^https:\/\//i.test(image))return NextResponse.json({error:"Product image must use HTTPS."},{status:400});const rows=await sql\`insert into products(business_id,name,description,price_kes,image_url) values(\${b[0].id},\${name},\${String(body.description||"")},\${price},\${image}) returning id,name,price_kes,is_available\`;return NextResponse.json({product:rows[0]},{status:201});}
+import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth/server";
+import { sql } from "@/lib/db";
+
+export async function POST(request: Request) {
+  const { data } = await auth.getSession();
+  const user = data?.user;
+  if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+
+  const profiles = await sql`
+    select role, approval_status from profiles where user_id = ${user.id} limit 1
+  `;
+  if (!profiles.length || profiles[0].role !== "owner" || profiles[0].approval_status !== "approved") {
+    return NextResponse.json({ error: "Approved business owner access required" }, { status: 403 });
+  }
+
+  const [business] = await sql`
+    select id from businesses where owner_user_id = ${user.id} limit 1
+  `;
+  if (!business) return NextResponse.json({ error: "Business profile not found" }, { status: 404 });
+
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  const name = String(body.name ?? "").trim();
+  const description = String(body.description ?? "").trim();
+  const price = Number(body.price_kes);
+  const image = String(body.image_url ?? "").trim();
+
+  if (!name || name.length > 120) {
+    return NextResponse.json({ error: "Enter a product name (maximum 120 characters)." }, { status: 400 });
+  }
+  if (!Number.isFinite(price) || price <= 0 || price > 999999999) {
+    return NextResponse.json({ error: "Enter a valid price greater than zero." }, { status: 400 });
+  }
+  if (description.length > 1000) {
+    return NextResponse.json({ error: "Product description is too long." }, { status: 400 });
+  }
+  if (image) {
+    try {
+      const parsed = new URL(image);
+      if (parsed.protocol !== "https:") throw new Error("HTTPS required");
+    } catch {
+      return NextResponse.json({ error: "Product image must be a valid HTTPS URL." }, { status: 400 });
+    }
+  }
+
+  const [product] = await sql`
+    insert into products (business_id, name, description, price_kes, image_url)
+    values (${business.id}, ${name}, ${description}, ${price}, ${image})
+    returning id, name, price_kes, is_available
+  `;
+  return NextResponse.json({ product }, { status: 201 });
+}
