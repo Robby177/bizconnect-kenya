@@ -21,11 +21,12 @@ type Business = {
 };
 
 type ProductDraft = {
+  key: number;
   name: string;
   description: string;
   price_kes: string;
   size: string;
-  image_url: string;
+  imageFile: File | null;
 };
 
 async function readJson(response: Response) {
@@ -45,14 +46,10 @@ export default function Owner() {
     location: "",
   });
   const [products, setProducts] = useState<Product[]>([]);
-  const [product, setProduct] = useState<ProductDraft>({
-    name: "",
-    description: "",
-    price_kes: "",
-    size: "",
-    image_url: "",
-  });
-  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [productForms, setProductForms] = useState<ProductDraft[]>([
+    { key: 1, name: "", description: "", price_kes: "", size: "", imageFile: null },
+  ]);
+  const [nextProductKey, setNextProductKey] = useState(2);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState("unpaid");
@@ -170,43 +167,85 @@ export default function Owner() {
     }
   }
 
+  function addProductBox() {
+    setProductForms((current) => [...current, {
+      key: nextProductKey,
+      name: "",
+      description: "",
+      price_kes: "",
+      size: "",
+      imageFile: null,
+    }]);
+    setNextProductKey((current) => current + 1);
+    setMessage("");
+  }
+
+  function updateProductBox(key: number, patch: Partial<Omit<ProductDraft, "key">>) {
+    setProductForms((current) => current.map((item) => item.key === key ? { ...item, ...patch } : item));
+  }
+
+  function removeProductBox(key: number) {
+    setProductForms((current) => current.length > 1 ? current.filter((item) => item.key !== key) : current);
+  }
+
   async function addProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setMessage("");
+    const completedKeys: number[] = [];
+    const savedProducts: Product[] = [];
+    const failures: string[] = [];
     try {
-      if (!imageFile) throw new Error("Please choose a product photo.");
-      if (imageFile.size > 5 * 1024 * 1024) throw new Error("Image must be smaller than 5 MB.");
-      if (!["image/jpeg", "image/png", "image/webp"].includes(imageFile.type)) {
-        throw new Error("Choose a JPG, PNG or WebP image.");
+      for (const item of productForms) {
+        try {
+          if (!item.name.trim()) throw new Error("Enter a product name.");
+          if (!item.price_kes || !Number.isFinite(Number(item.price_kes)) || Number(item.price_kes) <= 0) throw new Error("Enter a valid price above zero.");
+          if (!item.size.trim()) throw new Error("Enter the product size.");
+          if (!item.imageFile) throw new Error("Choose a product photo.");
+          if (item.imageFile.size > 5 * 1024 * 1024) throw new Error("Photo must be smaller than 5 MB.");
+          if (!["image/jpeg", "image/png", "image/webp"].includes(item.imageFile.type)) throw new Error("Choose a JPG, PNG or WebP photo.");
+
+          const uploadResponse = await fetch("/api/owner/upload-url", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ contentType: item.imageFile.type, size: item.imageFile.size }),
+          });
+          const upload = await readJson(uploadResponse);
+          const putResponse = await fetch(upload.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": item.imageFile.type },
+            body: item.imageFile,
+          });
+          if (!putResponse.ok) throw new Error("Photo upload failed.");
+          const response = await fetch("/api/owner/products", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: item.name.trim(),
+              description: item.description.trim(),
+              price_kes: item.price_kes,
+              size: item.size.trim(),
+              image_url: upload.imageUrl,
+            }),
+          });
+          const data = await readJson(response);
+          if (!data.product) throw new Error("The server did not return the saved product.");
+          savedProducts.push(data.product);
+          completedKeys.push(item.key);
+        } catch (error) {
+          failures.push(`Box ${productForms.findIndex((entry) => entry.key === item.key) + 1}: ${error instanceof Error ? error.message : "Could not save this product."}`);
+        }
       }
-      const uploadResponse = await fetch("/api/owner/upload-url", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contentType: imageFile.type, size: imageFile.size }),
-      });
-      const upload = await readJson(uploadResponse);
-      const putResponse = await fetch(upload.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": imageFile.type },
-        body: imageFile,
-      });
-      if (!putResponse.ok) throw new Error("Photo upload failed. Please try again.");
-      const response = await fetch("/api/owner/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...product, image_url: upload.imageUrl }),
-      });
-      const data = await readJson(response);
-      if (!data.product) throw new Error("The server did not return the saved product.");
-      setProducts((current) => [data.product, ...current]);
-      setProduct({ name: "", description: "", price_kes: "", size: "", image_url: "" });
-      setImageFile(null);
-      const fileInput = document.getElementById("product-image") as HTMLInputElement | null;
-      if (fileInput) fileInput.value = "";
-      setMessage("Product photo uploaded and product published successfully.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save product.");
+      if (savedProducts.length) {
+        setProducts((current) => [...savedProducts, ...current]);
+        setProductForms((current) => current.filter((item) => !completedKeys.includes(item.key)));
+      }
+      if (failures.length) {
+        setMessage(`${savedProducts.length} product(s) published. Please correct: ${failures.join(" ")}`);
+      } else {
+        setMessage(`${savedProducts.length} product(s) published successfully.`);
+      }
     } finally {
       setBusy(false);
     }
@@ -296,31 +335,45 @@ export default function Owner() {
             <h2>{business.name || "Your business"}</h2>
             <p className="muted">Add goods to your shop. Customers will see approved, available products in the marketplace.</p>
             <form onSubmit={addProduct}>
-              <div className="grid2">
-                <div className="field">
-                  <label htmlFor="product-name">Product name</label>
-                  <input id="product-name" required maxLength={120} value={product.name} onChange={(event) => setProduct({ ...product, name: event.target.value })} />
-                </div>
-                <div className="field">
-                  <label htmlFor="product-price">Price (KES)</label>
-                  <input id="product-price" type="number" min="0.01" max="999999999" step="0.01" required value={product.price_kes} onChange={(event) => setProduct({ ...product, price_kes: event.target.value })} />
-                </div>
+              <div className="owner-product-boxes">
+                {productForms.map((item, index) => (
+                  <section className="owner-product-box" key={item.key}>
+                    <div className="owner-product-box-heading">
+                      <div><span className="owner-product-box-number">PRODUCT {String(index + 1).padStart(2, "0")}</span><h3>Product details</h3></div>
+                      {productForms.length > 1 && <button className="btn secondary owner-remove-product" type="button" disabled={busy} onClick={() => removeProductBox(item.key)}>Remove</button>}
+                    </div>
+                    <div className="grid2">
+                      <div className="field">
+                        <label htmlFor={`product-name-${item.key}`}>Product name</label>
+                        <input id={`product-name-${item.key}`} required maxLength={120} value={item.name} onChange={(event) => updateProductBox(item.key, { name: event.target.value })} />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`product-price-${item.key}`}>Price (KES)</label>
+                        <input id={`product-price-${item.key}`} type="number" min="0.01" max="999999999" step="0.01" required value={item.price_kes} onChange={(event) => updateProductBox(item.key, { price_kes: event.target.value })} />
+                      </div>
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`product-size-${item.key}`}>Size</label>
+                      <input id={`product-size-${item.key}`} required maxLength={80} placeholder="e.g. Small, Medium, Large, 500g" value={item.size} onChange={(event) => updateProductBox(item.key, { size: event.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`product-description-${item.key}`}>Description (optional)</label>
+                      <textarea id={`product-description-${item.key}`} rows={2} maxLength={1000} value={item.description} onChange={(event) => updateProductBox(item.key, { description: event.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label htmlFor={`product-image-${item.key}`}>Upload product photo (required)</label>
+                      <input id={`product-image-${item.key}`} type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => updateProductBox(item.key, { imageFile: event.target.files?.[0] ?? null })} />
+                      <small className="muted">JPG, PNG or WebP. Maximum 5 MB.</small>
+                      {item.imageFile && <small className="muted">Selected: {item.imageFile.name}</small>}
+                    </div>
+                  </section>
+                ))}
               </div>
-              <div className="field">
-                <label htmlFor="product-size">Size</label>
-                <input id="product-size" required maxLength={80} placeholder="e.g. Small, Medium, Large, 500g" value={product.size} onChange={(event) => setProduct({ ...product, size: event.target.value })} />
+              <div className="owner-product-form-actions">
+                <button className="btn secondary" type="button" disabled={busy} onClick={addProductBox}>+ Add another product box</button>
+                <button className="btn" type="submit" disabled={busy}>{busy ? "Publishing products…" : `Publish ${productForms.length} product(s)`}</button>
               </div>
-              <div className="field">
-                <label htmlFor="product-description">Description (optional)</label>
-                <textarea id="product-description" rows={2} maxLength={1000} value={product.description} onChange={(event) => setProduct({ ...product, description: event.target.value })} />
-              </div>
-              <div className="field">
-                <label htmlFor="product-image">Upload product photo (required)</label>
-                <input id="product-image" type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => setImageFile(event.target.files?.[0] ?? null)} />
-                <small className="muted">JPG, PNG or WebP. Maximum file size: 5 MB.</small>
-                {imageFile && <small className="muted">Selected: {imageFile.name}</small>}
-              </div>
-              <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Publish product"}</button>
+              <p className="muted owner-product-hint">Each box creates a separate product listing. You can add several products and publish them together.</p>
             </form>
           </section>
           <section className="panel">
