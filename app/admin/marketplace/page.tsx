@@ -11,6 +11,7 @@ type Product = {
   size?: string | null;
   image_url?: string | null;
   business_name?: string | null;
+  whatsapp_phone?: string | null;
 };
 type LayoutDraft = {
   title: string;
@@ -22,6 +23,7 @@ type LayoutDraft = {
   showSize: boolean;
   showDescription: boolean;
   showHero: boolean;
+  showWhatsApp: boolean;
 };
 const DEFAULT_LAYOUT: LayoutDraft = {
   title: "Discover products",
@@ -33,6 +35,7 @@ const DEFAULT_LAYOUT: LayoutDraft = {
   showSize: true,
   showDescription: false,
   showHero: true,
+  showWhatsApp: true,
 };
 const STORAGE_KEY = "bizconnect-admin-marketplace-layout-v1";
 
@@ -50,6 +53,7 @@ function readLayoutDraft(raw: string | null): LayoutDraft {
       showSize: typeof value.showSize === "boolean" ? value.showSize : DEFAULT_LAYOUT.showSize,
       showDescription: typeof value.showDescription === "boolean" ? value.showDescription : DEFAULT_LAYOUT.showDescription,
       showHero: typeof value.showHero === "boolean" ? value.showHero : DEFAULT_LAYOUT.showHero,
+      showWhatsApp: typeof value.showWhatsApp === "boolean" ? value.showWhatsApp : DEFAULT_LAYOUT.showWhatsApp,
     };
   } catch {
     return DEFAULT_LAYOUT;
@@ -123,9 +127,9 @@ export default function AdminMarketplaceDesigner() {
   }, []);
 
   const previewProducts = useMemo(() => products.length ? products.slice(0, 8) : [
-    { id: "sample-1", name: "Sample product", price_kes: 1200, size: "Medium", description: "A sample listing to help plan the layout.", business_name: "Sample business" },
-    { id: "sample-2", name: "Another product", price_kes: 850, size: "Large", description: "Product description preview.", business_name: "Local shop" },
-    { id: "sample-3", name: "Featured item", price_kes: 2000, size: "500g", description: "Preview how another item will appear.", business_name: "BizConnect seller" },
+    { id: "sample-1", name: "Sample product", price_kes: 1200, size: "Medium", description: "A sample listing to help plan the layout.", business_name: "Sample business", whatsapp_phone: "254700000001" },
+    { id: "sample-2", name: "Another product", price_kes: 850, size: "Large", description: "Product description preview.", business_name: "Local shop", whatsapp_phone: "254700000002" },
+    { id: "sample-3", name: "Featured item", price_kes: 2000, size: "500g", description: "Preview how another item will appear.", business_name: "BizConnect seller", whatsapp_phone: "254700000003" },
   ] as Product[], [products]);
 
   function update<K extends keyof LayoutDraft>(key: K, value: LayoutDraft[K]) {
@@ -229,6 +233,7 @@ export default function AdminMarketplaceDesigner() {
               ["showSize", "Product size"],
               ["showDescription", "Product description"],
               ["showHero", "Welcome banner"],
+              ["showWhatsApp", "WhatsApp chat button"],
             ] as const).map(([key, label]) => (
               <label className="admin-planner-toggle" key={key}>
                 <span>{label}</span><input type="checkbox" checked={layout[key]} onChange={e => update(key, e.target.checked)} /><i aria-hidden="true" />
@@ -267,6 +272,7 @@ export default function AdminMarketplaceDesigner() {
                       {layout.showPrice && <div className="admin-planner-price">KES {formatKes(item.price_kes)}</div>}
                       {layout.showSize && item.size && <div className="admin-planner-size">Size: {item.size}</div>}
                       {layout.showDescription && item.description && <p className="admin-planner-description">{item.description}</p>}
+                      {layout.showWhatsApp && item.whatsapp_phone && <span className="admin-planner-whatsapp-preview"><span aria-hidden="true">◉</span> Chat with owner on WhatsApp</span>}
                     </div>
                   </article>;
                 })}
