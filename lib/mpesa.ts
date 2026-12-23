@@ -66,7 +66,7 @@ export async function initiateBizConnectFee(phoneNumber: string, accountReferenc
       PhoneNumber: phoneNumber,
       CallBackURL: callback.toString(),
       AccountReference: accountReference,
-      TransactionDesc: "BizConnect Fee",
+      TransactionDesc: "BizConnectFee",
     }),
     cache: "no-store",
   });
