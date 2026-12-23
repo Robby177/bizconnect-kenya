@@ -34,7 +34,15 @@ export default function SignIn() {
       }
 
       const result = await authClient.signIn.email({ email, password });
-      if (result.error) throw new Error(result.error.message || "Sign in failed.");
+      if (result.error) {
+        const errorMessage = result.error.message || "Sign in failed.";
+        if (/verification|required|verify/i.test(errorMessage)) {
+          setMode("verify");
+          setMessage("Your account needs email verification. Check your inbox for the one-time code, then enter it below.");
+          return;
+        }
+        throw new Error(errorMessage);
+      }
       window.location.href = "/shop";
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Something went wrong. Please try again.");
