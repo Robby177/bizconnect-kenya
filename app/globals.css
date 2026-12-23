@@ -86,3 +86,16 @@
 @keyframes adminPlannerSpin{to{transform:rotate(360deg)}}
 @media(max-width:850px){.admin-planner-grid{grid-template-columns:1fr}.admin-planner-controls{order:1}.admin-planner-preview-section{order:2}}
 @media(max-width:560px){.admin-planner-page{margin:22px auto 48px;padding:0 14px}.admin-planner-header{align-items:flex-start;flex-direction:column}.admin-planner-header>.btn{align-self:flex-start}.admin-planner-controls{padding:17px}.admin-planner-two-fields{grid-template-columns:1fr 1fr}.admin-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.admin-planner-product>img,.admin-planner-product-placeholder{height:110px}.admin-planner-browser-bar{height:34px}.admin-planner-hero h2{max-width:95%}.admin-planner-hero p{max-width:90%}}
+
+
+/* Multiple product listing boxes in the business owner portal */
+.owner-product-boxes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+.owner-product-box{min-width:0;border:1px solid var(--line);border-radius:15px;padding:17px;background:linear-gradient(180deg,#fbfdfb,#fff);box-shadow:0 5px 18px #10271b08}
+.owner-product-box-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.owner-product-box-heading h3{font:800 17px Manrope,sans-serif;margin:4px 0 0;letter-spacing:-.3px}
+.owner-product-box-number{font-size:9px;font-weight:800;letter-spacing:1.4px;color:var(--green)}
+.owner-remove-product{font-size:11px;padding:7px 10px;min-height:32px}
+.owner-product-form-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
+.owner-product-hint{font-size:12px;line-height:1.5;margin-top:10px}
+@media(max-width:760px){.owner-product-boxes{grid-template-columns:1fr}.owner-product-box{padding:14px}}
+@media(max-width:480px){.owner-product-form-actions{display:grid;grid-template-columns:1fr}.owner-product-form-actions .btn{width:100%}}
