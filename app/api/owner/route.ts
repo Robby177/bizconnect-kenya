@@ -26,7 +26,7 @@ export async function GET() {
   const business = businesses[0];
   if (profiles[0].approval_status === "approved") {
     const products = await sql`
-      select id, name, price_kes, is_available from products
+      select id, name, description, price_kes, size, image_url, is_available from products
       where business_id = ${business.id} order by created_at desc
     `;
     return NextResponse.json({ status: "approved", business, products });
