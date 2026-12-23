@@ -16,7 +16,8 @@ export async function GET() {
       p.price_kes,
       p.size,
       p.image_url,
-      b.name as business_name
+      b.name as business_name,
+      b.whatsapp_phone
     from products p
     join businesses b on b.id = p.business_id
     join profiles pr on pr.user_id = b.owner_user_id
