@@ -17,6 +17,7 @@ type Business = {
   name: string;
   description: string;
   phone: string;
+  whatsapp_phone: string;
   location: string;
 };
 
@@ -43,6 +44,7 @@ export default function Owner() {
     name: "",
     description: "",
     phone: "",
+    whatsapp_phone: "",
     location: "",
   });
   const [products, setProducts] = useState<Product[]>([]);
@@ -251,6 +253,27 @@ export default function Owner() {
     }
   }
 
+  async function saveWhatsApp(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/owner/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ whatsapp_phone: business.whatsapp_phone }),
+      });
+      const data = await readJson(response);
+      setBusiness((current) => ({ ...current, whatsapp_phone: data.whatsapp_phone }));
+      setMessage("WhatsApp contact saved. Customers can now chat with your business.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save WhatsApp contact.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     setBusy(true);
     try {
@@ -334,6 +357,21 @@ export default function Owner() {
           <section className="panel">
             <h2>{business.name || "Your business"}</h2>
             <p className="muted">Add goods to your shop. Customers will see approved, available products in the marketplace.</p>
+            <div className="owner-whatsapp-card">
+              <div>
+                <span className="owner-product-box-number">CUSTOMER CONTACT</span>
+                <h3>Connect your WhatsApp</h3>
+                <p className="muted">Add the WhatsApp number customers should use to ask questions and place orders. Use a Kenyan mobile number.</p>
+              </div>
+              <form className="owner-whatsapp-form" onSubmit={saveWhatsApp}>
+                <div className="field">
+                  <label htmlFor="owner-whatsapp">WhatsApp number</label>
+                  <input id="owner-whatsapp" type="tel" inputMode="tel" required maxLength={40} placeholder="0712345678 or +254712345678" value={business.whatsapp_phone || ""} onChange={(event) => setBusiness((current) => ({ ...current, whatsapp_phone: event.target.value }))} />
+                </div>
+                <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Save WhatsApp contact"}</button>
+              </form>
+              <small className="muted">Your WhatsApp number will appear as a chat button on your product listings.</small>
+            </div>
             <form onSubmit={addProduct}>
               <div className="owner-product-boxes">
                 {productForms.map((item, index) => (
