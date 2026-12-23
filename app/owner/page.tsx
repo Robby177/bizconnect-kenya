@@ -1,4 +1,246 @@
 "use client";
-import {useEffect,useState} from "react";import {authClient} from "@/lib/auth/client";
-type Product={id:string;name:string;price_kes:string;is_available:boolean};
-export default function Owner(){const [status,setStatus]=useState("loading");const [business,setBusiness]=useState({name:"",description:"",phone:"",location:""});const [products,setProducts]=useState<Product[]>([]);const [product,setProduct]=useState({name:"",description:"",price_kes:"",image_url:""});const [message,setMessage]=useState("");const [busy,setBusy]=useState(false);async function load(){const s=await authClient.getSession();if(!s.data?.user){location.href="/auth/sign-in";return;}await fetch("/api/profile",{method:"POST"});const r=await fetch("/api/owner");const d=await r.json();setStatus(d.status||"not_registered");if(d.business)setBusiness(d.business);if(d.products)setProducts(d.products)}useEffect(()=>{load().catch(()=>setStatus("error"))},[]);async function apply(e:React.FormEvent){e.preventDefault();setBusy(true);setMessage("");try{const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(business)});const d=await r.json();if(!r.ok)throw new Error(d.error);setStatus(d.status);setMessage("Your business application has been sent for approval.");}catch(e){setMessage(e instanceof Error?e.message:"Could not submit");}finally{setBusy(false)}}async function addProduct(e:React.FormEvent){e.preventDefault();setBusy(true);setMessage("");try{const r=await fetch("/api/owner/products",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(product)});const d=await r.json();if(!r.ok)throw new Error(d.error);setProducts([d.product,...products]);setProduct({name:"",description:"",price_kes:"",image_url:""});setMessage("Product published successfully.");}catch(e){setMessage(e instanceof Error?e.message:"Could not save product");}finally{setBusy(false)}}return <main className="page"><div className="pagehead"><div><a className="brand" href="/">Biz<span>Connect</span></a><h1 style={{fontFamily:"Manrope"}}>Business owner portal</h1><p className="muted">Your shop, your products, your control.</p></div><button className="btn secondary" onClick={async()=>{await authClient.signOut();location.href="/"}}>Sign out</button></div>{message&&<div className="notice">{message}</div>}{status==="loading"?<p>Loading your workspace…</p>:status==="not_registered"?<section className="panel"><h2>Apply to list your business</h2><p className="muted">Submit your business details. Your account will be reviewed by BizConnect before you can publish goods.</p><form onSubmit={apply}><div className="field"><label>Business name</label><input required value={business.name} onChange={e=>setBusiness({...business,name:e.target.value})}/></div><div className="field"><label>Business description</label><textarea rows={3} value={business.description} onChange={e=>setBusiness({...business,description:e.target.value})}/></div><div className="grid2"><div className="field"><label>Phone number</label><input value={business.phone} onChange={e=>setBusiness({...business,phone:e.target.value})} placeholder="+254…"/></div><div className="field"><label>Location</label><input value={business.location} onChange={e=>setBusiness({...business,location:e.target.value})} placeholder="Town / County"/></div></div><button className="btn" disabled={busy}>{busy?"Submitting…":"Submit for approval"}</button></form></section>:status==="pending"?<div className="panel"><span className="tag">Pending approval</span><h2>Your application is being reviewed</h2><p className="muted">You will be able to add products once the BizConnect administrator approves your business.</p></div>:status==="suspended"?<div className="notice error">Your owner account is suspended. Please contact BizConnect support.</div>:status==="approved"?<><section className="panel"><h2>{business.name||"Your business"}</h2><p className="muted">Add goods to your shop. Customers will see approved, available products in the marketplace.</p><form onSubmit={addProduct}><div className="grid2"><div className="field"><label>Product name</label><input required value={product.name} onChange={e=>setProduct({...product,name:e.target.value})}/></div><div className="field"><label>Price (KES)</label><input type="number" min="0" step="0.01" required value={product.price_kes} onChange={e=>setProduct({...product,price_kes:e.target.value})}/></div></div><div className="field"><label>Description</label><textarea rows={2} value={product.description} onChange={e=>setProduct({...product,description:e.target.value})}/></div><div className="field"><label>Product image URL (optional)</label><input type="url" value={product.image_url} onChange={e=>setProduct({...product,image_url:e.target.value})} placeholder="https://…"/></div><button className="btn" disabled={busy}>{busy?"Saving…":"Publish product"}</button></form></section><section className="panel"><h2>Your products</h2>{products.length===0?<p className="muted">You have not added any goods yet.</p>:products.map(p=><div className="listrow" key={p.id}><div><strong>{p.name}</strong><div className="muted">KES {Number(p.price_kes).toLocaleString("en-KE")}</div></div><span className="tag">{p.is_available?"Available":"Hidden"}</span></div>)}</section></>:<div className="notice error">Could not load your owner account. Please refresh.</div>}</main>}
+
+import { useEffect, useState } from "react";
+import { authClient } from "@/lib/auth/client";
+
+type Product = {
+  id: string;
+  name: string;
+  price_kes: string;
+  is_available: boolean;
+};
+
+type Business = {
+  name: string;
+  description: string;
+  phone: string;
+  location: string;
+};
+
+type ProductDraft = {
+  name: string;
+  description: string;
+  price_kes: string;
+  image_url: string;
+};
+
+async function readJson(response: Response) {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || `Request failed (${response.status}).`);
+  }
+  return data;
+}
+
+export default function Owner() {
+  const [status, setStatus] = useState("loading");
+  const [business, setBusiness] = useState<Business>({
+    name: "",
+    description: "",
+    phone: "",
+    location: "",
+  });
+  const [products, setProducts] = useState<Product[]>([]);
+  const [product, setProduct] = useState<ProductDraft>({
+    name: "",
+    description: "",
+    price_kes: "",
+    image_url: "",
+  });
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    setMessage("");
+    const session = await authClient.getSession();
+    if (!session.data?.user) {
+      window.location.replace("/auth/sign-in");
+      return;
+    }
+
+    const profileResponse = await fetch("/api/profile", { method: "POST" });
+    await readJson(profileResponse);
+
+    const response = await fetch("/api/owner", { cache: "no-store" });
+    const data = await readJson(response);
+
+    if (!data.status) {
+      throw new Error("The owner service returned an unexpected response. Please refresh.");
+    }
+
+    if (data.business) setBusiness(data.business);
+    if (Array.isArray(data.products)) setProducts(data.products);
+    setStatus(data.status);
+  }
+
+  useEffect(() => {
+    load().catch((error) => {
+      setStatus("error");
+      setMessage(error instanceof Error ? error.message : "Could not load your owner account. Please try again.");
+    });
+  }, []);
+
+  async function apply(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(business),
+      });
+      const data = await readJson(response);
+      setStatus(data.status || "pending");
+      setMessage(
+        data.status === "approved"
+          ? "Your business details have been updated."
+          : "Your business application has been sent for approval."
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not submit your application.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addProduct(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/owner/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(product),
+      });
+      const data = await readJson(response);
+      if (!data.product) throw new Error("The server did not return the saved product.");
+      setProducts((current) => [data.product, ...current]);
+      setProduct({ name: "", description: "", price_kes: "", image_url: "" });
+      setMessage("Product published successfully.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save product.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setBusy(true);
+    try {
+      await authClient.signOut();
+    } finally {
+      window.location.replace("/");
+    }
+  }
+
+  return (
+    <main className="page">
+      <div className="pagehead">
+        <div>
+          <a className="brand" href="/">Biz<span>Connect</span></a>
+          <h1 style={{ fontFamily: "Manrope" }}>Business owner portal</h1>
+          <p className="muted">Your shop, your products, your control.</p>
+        </div>
+        <button className="btn secondary" type="button" disabled={busy} onClick={signOut}>Sign out</button>
+      </div>
+
+      {message && <div className={status === "error" ? "notice error" : "notice"} role={status === "error" ? "alert" : "status"}>{message}</div>}
+
+      {status === "loading" ? (
+        <p>Loading your workspace…</p>
+      ) : status === "error" ? (
+        <section className="panel">
+          <h2>We couldn't load your workspace</h2>
+          <p className="muted">Your application and products have not been changed. Try loading the page again.</p>
+          <button className="btn" type="button" onClick={() => {
+            setStatus("loading");
+            load().catch((error) => {
+              setStatus("error");
+              setMessage(error instanceof Error ? error.message : "Could not load your owner account.");
+            });
+          }}>Try again</button>
+        </section>
+      ) : status === "not_registered" ? (
+        <section className="panel">
+          <h2>Apply to list your business</h2>
+          <p className="muted">Submit your business details. Your account will be reviewed by BizConnect before you can publish goods.</p>
+          <form onSubmit={apply}>
+            <div className="field">
+              <label htmlFor="business-name">Business name</label>
+              <input id="business-name" required maxLength={120} value={business.name} onChange={(event) => setBusiness({ ...business, name: event.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="business-description">Business description</label>
+              <textarea id="business-description" rows={3} maxLength={1000} value={business.description} onChange={(event) => setBusiness({ ...business, description: event.target.value })} />
+            </div>
+            <div className="grid2">
+              <div className="field">
+                <label htmlFor="business-phone">Phone number</label>
+                <input id="business-phone" maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="+254…" />
+              </div>
+              <div className="field">
+                <label htmlFor="business-location">Location</label>
+                <input id="business-location" maxLength={120} value={business.location} onChange={(event) => setBusiness({ ...business, location: event.target.value })} placeholder="Town / County" />
+              </div>
+            </div>
+            <button className="btn" type="submit" disabled={busy}>{busy ? "Submitting…" : "Submit for approval"}</button>
+          </form>
+        </section>
+      ) : status === "pending" ? (
+        <section className="panel">
+          <span className="tag">Pending approval</span>
+          <h2>Your application is being reviewed</h2>
+          <p className="muted">You will be able to add products once the BizConnect administrator approves your business.</p>
+        </section>
+      ) : status === "suspended" ? (
+        <div className="notice error">Your owner account is suspended. Please contact BizConnect support.</div>
+      ) : status === "approved" ? (
+        <>
+          <section className="panel">
+            <h2>{business.name || "Your business"}</h2>
+            <p className="muted">Add goods to your shop. Customers will see approved, available products in the marketplace.</p>
+            <form onSubmit={addProduct}>
+              <div className="grid2">
+                <div className="field">
+                  <label htmlFor="product-name">Product name</label>
+                  <input id="product-name" required maxLength={120} value={product.name} onChange={(event) => setProduct({ ...product, name: event.target.value })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="product-price">Price (KES)</label>
+                  <input id="product-price" type="number" min="0.01" max="999999999" step="0.01" required value={product.price_kes} onChange={(event) => setProduct({ ...product, price_kes: event.target.value })} />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="product-description">Description</label>
+                <textarea id="product-description" rows={2} maxLength={1000} value={product.description} onChange={(event) => setProduct({ ...product, description: event.target.value })} />
+              </div>
+              <div className="field">
+                <label htmlFor="product-image">Product image URL (optional)</label>
+                <input id="product-image" type="url" value={product.image_url} onChange={(event) => setProduct({ ...product, image_url: event.target.value })} placeholder="https://…" />
+              </div>
+              <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Publish product"}</button>
+            </form>
+          </section>
+          <section className="panel">
+            <h2>Your products</h2>
+            {products.length === 0 ? (
+              <p className="muted">You have not added any goods yet.</p>
+            ) : products.map((item) => (
+              <div className="listrow" key={item.id}>
+                <div>
+                  <strong>{item.name}</strong>
+                  <div className="muted">KES {Number(item.price_kes).toLocaleString("en-KE")}</div>
+                </div>
+                <span className="tag">{item.is_available ? "Available" : "Hidden"}</span>
+              </div>
+            ))}
+          </section>
+        </>
+      ) : (
+        <div className="notice error">Your account returned an unknown status. Please contact BizConnect support.</div>
+      )}
+    </main>
+  );
+}
