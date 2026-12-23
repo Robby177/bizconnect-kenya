@@ -96,7 +96,7 @@ export default function Owner() {
       setMessage(
         data.status === "approved"
           ? "Your business details have been updated."
-          : "Your business application has been sent for approval."
+          : data.message || "M-Pesa prompt requested. Complete payment to submit your application."
       );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not submit your application.");
