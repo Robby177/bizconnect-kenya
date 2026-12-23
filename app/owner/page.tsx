@@ -7,6 +7,9 @@ type Product = {
   id: string;
   name: string;
   price_kes: string;
+  size: string;
+  description: string;
+  image_url: string;
   is_available: boolean;
 };
 
@@ -21,6 +24,7 @@ type ProductDraft = {
   name: string;
   description: string;
   price_kes: string;
+  size: string;
   image_url: string;
 };
 
@@ -45,6 +49,7 @@ export default function Owner() {
     name: "",
     description: "",
     price_kes: "",
+    size: "",
     image_url: "",
   });
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -195,7 +200,7 @@ export default function Owner() {
       const data = await readJson(response);
       if (!data.product) throw new Error("The server did not return the saved product.");
       setProducts((current) => [data.product, ...current]);
-      setProduct({ name: "", description: "", price_kes: "", image_url: "" });
+      setProduct({ name: "", description: "", price_kes: "", size: "", image_url: "" });
       setImageFile(null);
       const fileInput = document.getElementById("product-image") as HTMLInputElement | null;
       if (fileInput) fileInput.value = "";
@@ -302,6 +307,10 @@ export default function Owner() {
                 </div>
               </div>
               <div className="field">
+                <label htmlFor="product-size">Size</label>
+                <input id="product-size" required maxLength={80} placeholder="e.g. Small, Medium, Large, 500g" value={product.size} onChange={(event) => setProduct({ ...product, size: event.target.value })} />
+              </div>
+              <div className="field">
                 <label htmlFor="product-description">Description (optional)</label>
                 <textarea id="product-description" rows={2} maxLength={1000} value={product.description} onChange={(event) => setProduct({ ...product, description: event.target.value })} />
               </div>
@@ -321,8 +330,10 @@ export default function Owner() {
             ) : products.map((item) => (
               <div className="listrow" key={item.id}>
                 <div>
+                  {item.image_url && <img src={item.image_url} alt={item.name} style={{ width: 112, height: 88, objectFit: "cover", borderRadius: 10, display: "block", marginBottom: 8 }} />}
                   <strong>{item.name}</strong>
-                  <div className="muted">KES {Number(item.price_kes).toLocaleString("en-KE")}</div>
+                  <div className="muted">KES {Number(item.price_kes).toLocaleString("en-KE")} · Size: {item.size}</div>
+                  {item.description && <p className="muted">{item.description}</p>}
                 </div>
                 <span className="tag">{item.is_available ? "Available" : "Hidden"}</span>
               </div>
