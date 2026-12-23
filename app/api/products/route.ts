@@ -14,6 +14,7 @@ export async function GET() {
       p.name,
       p.description,
       p.price_kes,
+      p.size,
       p.image_url,
       b.name as business_name
     from products p
