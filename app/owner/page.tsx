@@ -307,14 +307,14 @@ export default function Owner() {
       return;
     }
     const name = customerName.trim();
-    const rawPhone = customerPhone.trim().replace(/\\D/g, "");
+    const rawPhone = customerPhone.trim().replace(/\D/g, "");
     const phone = rawPhone.startsWith("0") ? "254" + rawPhone.slice(1) : rawPhone.startsWith("254") ? rawPhone : rawPhone;
     const quantity = Number(orderQuantity);
     if (!name || name.length > 100) {
       setMessage("Enter the customer's name (maximum 100 characters).");
       return;
     }
-    if (!/^254\\d{9}$/.test(phone)) {
+    if (!/^254\d{9}$/.test(phone)) {
       setMessage("Enter a valid Kenyan customer phone number, for example 0712345678.");
       return;
     }
@@ -339,8 +339,8 @@ export default function Owner() {
       "Estimated total: KES " + total.toLocaleString("en-KE"),
       customerLocation.trim() ? "Delivery / collection location: " + customerLocation.trim() : "",
       "Please confirm availability, delivery and payment arrangements with the customer."
-    ].filter(Boolean).join("\\n");
-    const sellerPhone = selectedOrderProduct.whatsapp_phone.replace(/\\D/g, "");
+    ].filter(Boolean).join("\n");
+    const sellerPhone = selectedOrderProduct.whatsapp_phone.replace(/\D/g, "");
     const url = "https://wa.me/" + sellerPhone + "?text=" + encodeURIComponent(message);
     window.open(url, "_blank", "noopener,noreferrer");
     setMessage("Order details prepared for the seller in WhatsApp. Confirm the order with the seller before promising delivery or payment.");
