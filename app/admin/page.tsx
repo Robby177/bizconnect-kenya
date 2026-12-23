@@ -16,6 +16,8 @@ export default function Admin() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
+  const [copiedLink, setCopiedLink] = useState("");
+  const [copyError, setCopyError] = useState("");
 
   async function load() {
     const session = await authClient.getSession();
@@ -50,6 +52,30 @@ export default function Admin() {
 
   const base = typeof window !== "undefined" ? window.location.origin : "https://bizconnect-kenya-app.onrender.com";
 
+  async function copyLink(label: string, path: string) {
+    const url = base + path;
+    setCopyError("");
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const field = document.createElement("textarea");
+        field.value = url;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        document.body.removeChild(field);
+        if (!copied) throw new Error("Copy is not supported by this browser.");
+      }
+      setCopiedLink(label);
+    } catch {
+      setCopyError("Could not copy automatically. Open the link and copy it from your browser address bar.");
+    }
+  }
+
   return (
     <main className="page">
       <div className="pagehead">
@@ -74,16 +100,18 @@ export default function Admin() {
           <p className="muted">Quick links to the other BizConnect portals.</p>
           <div className="listrow">
             <div><strong>Customer marketplace</strong><div className="muted">Customers browse published products.</div></div>
-            <a className="btn" href={`${base}/shop`}>Open marketplace</a>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><a className="btn" href={`${base}/shop`}>Open marketplace</a><button className="btn secondary" type="button" onClick={() => copyLink("Customer marketplace", "/shop")}>Copy link</button></div>
           </div>
           <div className="listrow">
             <div><strong>Business-owner portal</strong><div className="muted">Owners apply and manage their products.</div></div>
-            <a className="btn" href={`${base}/owner`}>Open owner portal</a>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><a className="btn" href={`${base}/owner`}>Open owner portal</a><button className="btn secondary" type="button" onClick={() => copyLink("Business-owner portal", "/owner")}>Copy link</button></div>
           </div>
           <div className="listrow">
             <div><strong>Admin portal</strong><div className="muted">Return to platform administration.</div></div>
-            <a className="btn secondary" href={`${base}/admin`}>Open admin portal</a>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><a className="btn secondary" href={`${base}/admin`}>Open admin portal</a><button className="btn secondary" type="button" onClick={() => copyLink("Admin portal", "/admin")}>Copy link</button></div>
           </div>
+          {copiedLink && <p className="notice" role="status">{copiedLink} link copied.</p>}
+          {copyError && <p className="notice error" role="alert">{copyError}</p>}
         </section>
       )}
 
