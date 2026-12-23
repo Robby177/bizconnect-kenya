@@ -29,6 +29,7 @@ export async function POST(request: Request) {
   const name = String(body.name ?? "").trim();
   const description = String(body.description ?? "").trim();
   const price = Number(body.price_kes);
+  const size = String(body.size ?? "").trim();
   const image = String(body.image_url ?? "").trim();
 
   if (!name || name.length > 120) {
@@ -36,6 +37,9 @@ export async function POST(request: Request) {
   }
   if (!Number.isFinite(price) || price <= 0 || price > 999999999) {
     return NextResponse.json({ error: "Enter a valid price greater than zero." }, { status: 400 });
+  }
+  if (!size || size.length > 80) {
+    return NextResponse.json({ error: "Enter a product size (maximum 80 characters)." }, { status: 400 });
   }
   if (description.length > 1000) {
     return NextResponse.json({ error: "Product description is too long." }, { status: 400 });
@@ -50,9 +54,9 @@ export async function POST(request: Request) {
   }
 
   const [product] = await sql`
-    insert into products (business_id, name, description, price_kes, image_url)
-    values (${business.id}, ${name}, ${description}, ${price}, ${image})
-    returning id, name, price_kes, is_available
+    insert into products (business_id, name, description, price_kes, size, image_url)
+    values (${business.id}, ${name}, ${description}, ${price}, ${size}, ${image})
+    returning id, name, description, price_kes, size, image_url, is_available
   `;
   return NextResponse.json({ product }, { status: 201 });
 }
