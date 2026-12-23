@@ -78,6 +78,7 @@ export default function Owner() {
       const paymentResponse = await fetch("/api/owner/payment", { cache: "no-store" });
       const paymentData = await readJson(paymentResponse);
       setPaymentStatus(paymentData.status || "unpaid");
+      if (paymentData.phone) { setPaymentPhone(paymentData.phone); setBusiness((current) => ({ ...current, phone: paymentData.phone })); }
     }
   }
 
@@ -115,6 +116,7 @@ export default function Owner() {
       const response = await fetch("/api/owner/payment", { cache: "no-store" });
       const data = await readJson(response);
       setPaymentStatus(data.status || "unpaid");
+      if (data.phone) { setPaymentPhone(data.phone); setBusiness((current) => ({ ...current, phone: data.phone })); }
       setMessage(data.status === "paid"
         ? "Payment confirmed. Your business application form is now unlocked."
         : data.status === "pending"
