@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth/server";
 import { sql } from "@/lib/db";
 import { initiateBizConnectFee, normalizeKenyanPhone } from "@/lib/mpesa";
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
   if (profile.approval_status === "approved") return NextResponse.json({ status: "approved" });
   if (business.application_payment_status === "paid") return NextResponse.json({ status: "pending", message: "Payment is confirmed. Your application is awaiting admin approval." });
 
-  const accountReference = `BIZ${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+  const accountReference = `BIZ${randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
   const [payment] = await sql`
     insert into business_application_payments (owner_user_id, business_id, amount_kes, phone_number, account_reference, status)
     values (${user.id}, ${business.id}, 100, ${phone}, ${accountReference}, 'initiated')
