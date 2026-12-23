@@ -108,7 +108,9 @@ export default function Owner() {
       const paymentResponse = await fetch("/api/owner/payment", { cache: "no-store" });
       const paymentData = await readJson(paymentResponse);
       setPaymentStatus(paymentData.status || "unpaid");
-      if (paymentData.application) { setBusiness(paymentData.application); setPaymentPhone(paymentData.application.phone); } else if (paymentData.phone) { setPaymentPhone(paymentData.phone); setBusiness((current) => ({ ...current, phone: paymentData.phone })); }
+      // Keep application inputs blank on a fresh visit. Saved details remain server-side
+      // and are only used after the applicant explicitly verifies a successful payment.
+      if (paymentData.phone) setPaymentPhone(paymentData.phone);
     }
   }
 
@@ -392,23 +394,23 @@ export default function Owner() {
           <span className="tag">Business owner application</span>
           <h2>Tell us about your business</h2>
           <p className="muted">Complete the application form first. When you continue, we'll send a KES 100 M-Pesa payment request to your phone. Your application is submitted only after payment is confirmed.</p>
-          <form onSubmit={startPayment}>
+          <form onSubmit={startPayment} autoComplete="off">
             <div className="field">
               <label htmlFor="business-name">Business name</label>
-              <input id="business-name" required maxLength={120} value={business.name} onChange={(event) => setBusiness({ ...business, name: event.target.value })} />
+              <input id="business-name" name="bizconnect-business-name" autoComplete="off" required maxLength={120} value={business.name} onChange={(event) => setBusiness({ ...business, name: event.target.value })} />
             </div>
             <div className="field">
               <label htmlFor="business-description">Business description (optional)</label>
-              <textarea id="business-description" rows={3} maxLength={1000} value={business.description} onChange={(event) => setBusiness({ ...business, description: event.target.value })} />
+              <textarea id="business-description" name="bizconnect-business-description" autoComplete="off" rows={3} maxLength={1000} value={business.description} onChange={(event) => setBusiness({ ...business, description: event.target.value })} />
             </div>
             <div className="grid2">
               <div className="field">
                 <label htmlFor="business-phone">M-Pesa phone number</label>
-                <input id="business-phone" type="tel" required disabled={paymentStatus === "pending" || paymentStatus === "paid"} maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="0712345678" />
+                <input id="business-phone" name="bizconnect-mpesa-phone" type="tel" autoComplete="off" required disabled={paymentStatus === "pending" || paymentStatus === "paid"} maxLength={40} value={business.phone} onChange={(event) => setBusiness({ ...business, phone: event.target.value })} placeholder="0712345678" />
               </div>
               <div className="field">
                 <label htmlFor="business-location">Location (optional)</label>
-                <input id="business-location" maxLength={120} value={business.location} onChange={(event) => setBusiness({ ...business, location: event.target.value })} placeholder="Town / County" />
+                <input id="business-location" name="bizconnect-business-location" autoComplete="off" maxLength={120} value={business.location} onChange={(event) => setBusiness({ ...business, location: event.target.value })} placeholder="Town / County" />
               </div>
             </div>
             <div className="notice">
