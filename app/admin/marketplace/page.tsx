@@ -6,11 +6,11 @@ import { authClient } from "@/lib/auth/client";
 type Product = {
   id: string;
   name: string;
-  description?: string;
+  description?: string | null;
   price_kes: string | number;
-  size?: string;
-  image_url?: string;
-  business_name?: string;
+  size?: string | null;
+  image_url?: string | null;
+  business_name?: string | null;
 };
 type LayoutDraft = {
   title: string;
@@ -36,10 +36,47 @@ const DEFAULT_LAYOUT: LayoutDraft = {
 };
 const STORAGE_KEY = "bizconnect-admin-marketplace-layout-v1";
 
+function readLayoutDraft(raw: string | null): LayoutDraft {
+  if (!raw) return DEFAULT_LAYOUT;
+  try {
+    const value = JSON.parse(raw) as Partial<LayoutDraft>;
+    return {
+      title: typeof value.title === "string" ? value.title.slice(0, 70) : DEFAULT_LAYOUT.title,
+      subtitle: typeof value.subtitle === "string" ? value.subtitle.slice(0, 180) : DEFAULT_LAYOUT.subtitle,
+      columns: value.columns === "2" || value.columns === "4" ? value.columns : "3",
+      cardStyle: value.cardStyle === "compact" ? "compact" : "standard",
+      showBusiness: typeof value.showBusiness === "boolean" ? value.showBusiness : DEFAULT_LAYOUT.showBusiness,
+      showPrice: typeof value.showPrice === "boolean" ? value.showPrice : DEFAULT_LAYOUT.showPrice,
+      showSize: typeof value.showSize === "boolean" ? value.showSize : DEFAULT_LAYOUT.showSize,
+      showDescription: typeof value.showDescription === "boolean" ? value.showDescription : DEFAULT_LAYOUT.showDescription,
+      showHero: typeof value.showHero === "boolean" ? value.showHero : DEFAULT_LAYOUT.showHero,
+    };
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
+
+function formatKes(value: string | number) {
+  const parsed = typeof value === "number" ? value : Number(String(value).replace(/[,\\s]/g, ""));
+  return Number.isFinite(parsed) ? new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 }).format(parsed) : String(value || "—");
+}
+
+function safeImageUrl(value?: string | null) {
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
+  } catch {
+    return "";
+  }
+}
+
 export default function AdminMarketplaceDesigner() {
   const [authorized, setAuthorized] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsUnavailable, setProductsUnavailable] = useState(false);
   const [layout, setLayout] = useState<LayoutDraft>(DEFAULT_LAYOUT);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -55,20 +92,27 @@ export default function AdminMarketplaceDesigner() {
         }
         const adminResponse = await fetch("/api/admin/owners", { cache: "no-store" });
         if (adminResponse.status === 401 || adminResponse.status === 403) {
-          window.location.replace("/shop");
+          if (active) setAccessDenied(true);
           return;
         }
         const adminData = await adminResponse.json().catch(() => ({}));
         if (!adminResponse.ok) throw new Error(adminData.error || "Could not verify admin access.");
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          try { setLayout({ ...DEFAULT_LAYOUT, ...JSON.parse(saved) }); }
-          catch { window.localStorage.removeItem(STORAGE_KEY); }
+
+        if (active) {
+          const saved = window.localStorage.getItem(STORAGE_KEY);
+          setLayout(readLayoutDraft(saved));
         }
+
         const productResponse = await fetch("/api/products", { cache: "no-store" });
         const productData = await productResponse.json().catch(() => ({}));
-        if (productResponse.ok && Array.isArray(productData.products)) setProducts(productData.products);
-        if (active) setAuthorized(true);
+        if (active) {
+          if (productResponse.ok && Array.isArray(productData.products)) {
+            setProducts(productData.products.filter((item: Product) => item && typeof item.id === "string" && typeof item.name === "string"));
+          } else {
+            setProductsUnavailable(true);
+          }
+          setAuthorized(true);
+        }
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Could not load the marketplace planner.");
       } finally {
@@ -78,125 +122,159 @@ export default function AdminMarketplaceDesigner() {
     return () => { active = false; };
   }, []);
 
-  const sampleProducts = useMemo(() => products.length ? products.slice(0, 8) : [
-    { id: "sample-1", name: "Sample product", price_kes: "1,200", size: "Medium", description: "A sample listing to help plan the layout.", business_name: "Sample business" },
-    { id: "sample-2", name: "Another product", price_kes: "850", size: "Large", description: "Product description preview.", business_name: "Local shop" },
-    { id: "sample-3", name: "Featured item", price_kes: "2,000", size: "500g", description: "Preview how another item will appear.", business_name: "BizConnect seller" },
+  const previewProducts = useMemo(() => products.length ? products.slice(0, 8) : [
+    { id: "sample-1", name: "Sample product", price_kes: 1200, size: "Medium", description: "A sample listing to help plan the layout.", business_name: "Sample business" },
+    { id: "sample-2", name: "Another product", price_kes: 850, size: "Large", description: "Product description preview.", business_name: "Local shop" },
+    { id: "sample-3", name: "Featured item", price_kes: 2000, size: "500g", description: "Preview how another item will appear.", business_name: "BizConnect seller" },
   ] as Product[], [products]);
 
   function update<K extends keyof LayoutDraft>(key: K, value: LayoutDraft[K]) {
     setLayout(current => ({ ...current, [key]: value }));
     setMessage("");
-  }
-  function saveDraft() {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
-      setMessage("Layout draft saved on this device. The live customer marketplace has not been changed.");
-      setError("");
-    } catch { setError("Could not save this draft in your browser."); }
-  }
-  function resetDraft() {
-    setLayout(DEFAULT_LAYOUT);
-    window.localStorage.removeItem(STORAGE_KEY);
-    setMessage("Planner reset to the default layout. The live marketplace is unchanged.");
     setError("");
   }
 
-  if (loading) return <main className="page"><p>Loading admin marketplace planner…</p></main>;
-  if (!authorized) return <main className="page"><div className="notice error">{error || "Admin access is required."}</div><a className="btn secondary" href="/admin">Back to admin</a></main>;
+  function saveDraft() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
+      setMessage("Your layout draft has been saved on this device. Nothing has been published.");
+      setError("");
+    } catch {
+      setError("Your browser could not save this draft. Check available device storage and try again.");
+    }
+  }
+
+  function resetDraft() {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+      setLayout(DEFAULT_LAYOUT);
+      setMessage("Default layout restored. The live marketplace remains unchanged.");
+      setError("");
+    } catch {
+      setError("Could not reset the saved draft in this browser.");
+    }
+  }
+
+  if (loading) return <main className="page admin-planner-page"><div className="admin-planner-loading"><span className="admin-planner-spinner" />Checking admin access and loading your workspace…</div></main>;
+  if (accessDenied) return (
+    <main className="page admin-planner-page">
+      <section className="admin-access-card">
+        <div className="admin-planner-icon">🔒</div>
+        <h1>Admin access required</h1>
+        <p>This private design workspace is available only to the configured super administrator account.</p>
+        <a className="btn secondary" href="/admin">Return to admin portal</a>
+      </section>
+    </main>
+  );
+  if (!authorized) return (
+    <main className="page admin-planner-page">
+      <div className="notice error" role="alert">{error || "We could not verify your admin access."}</div>
+      <a className="btn secondary" href="/admin">Back to admin</a>
+    </main>
+  );
 
   return (
-    <main className="page" style={{ maxWidth: 1240 }}>
-      <div className="pagehead">
+    <main className="page admin-planner-page">
+      <header className="admin-planner-header">
         <div>
           <a className="brand" href="/">Biz<span>Connect</span></a>
-          <h1 style={{ fontFamily: "Manrope" }}>Marketplace layout planner</h1>
-          <p className="muted">Design and preview the customer marketplace privately before deciding on a layout.</p>
+          <div className="admin-planner-eyebrow">ADMIN WORKSPACE / MARKETPLACE</div>
+          <h1>Marketplace designer</h1>
+          <p>Shape the storefront experience and preview it before anything goes live.</p>
         </div>
-        <a className="btn secondary" href="/admin">Back to admin</a>
+        <a className="btn secondary" href="/admin">← Admin portal</a>
+      </header>
+
+      <div className="admin-planner-safety">
+        <span className="admin-planner-safety-icon">✓</span>
+        <div><strong>Private preview mode</strong><span>Your changes are saved only in this browser. This planner does not publish changes to the customer marketplace.</span></div>
       </div>
-      <div className="notice" style={{ marginBottom: 18 }}>
-        <strong>Private design workspace.</strong> Changes here are only a saved draft on this device. They do not change the live customer marketplace or owner product listings.
-      </div>
-      {message && <div className="notice" role="status" style={{ marginBottom: 14 }}>{message}</div>}
-      {error && <div className="notice error" role="alert" style={{ marginBottom: 14 }}>{error}</div>}
+
+      {message && <div className="notice admin-planner-message" role="status" aria-live="polite">{message}</div>}
+      {error && <div className="notice error admin-planner-message" role="alert">{error}</div>}
+      {productsUnavailable && <div className="notice admin-planner-message" role="status">Live product data could not be loaded. Sample products are shown so you can still design the layout.</div>}
 
       <div className="admin-planner-grid">
-        <section className="panel" style={{ margin: 0 }}>
-          <h2 style={{ fontFamily: "Manrope", marginTop: 0 }}>Layout controls</h2>
+        <section className="panel admin-planner-controls">
+          <div className="admin-planner-section-heading"><div><span>01 / CUSTOMISE</span><h2>Storefront settings</h2></div><span className="admin-planner-pill">Draft</span></div>
           <div className="field">
             <label htmlFor="market-title">Marketplace heading</label>
-            <input id="market-title" maxLength={70} value={layout.title} onChange={e => update("title", e.target.value)} />
+            <input id="market-title" maxLength={70} value={layout.title} onChange={e => update("title", e.target.value)} placeholder="Discover products" />
+            <small>{layout.title.length}/70 characters</small>
           </div>
           <div className="field">
-            <label htmlFor="market-subtitle">Short introduction</label>
-            <textarea id="market-subtitle" rows={3} maxLength={180} value={layout.subtitle} onChange={e => update("subtitle", e.target.value)} />
+            <label htmlFor="market-subtitle">Introduction text</label>
+            <textarea id="market-subtitle" rows={3} maxLength={180} value={layout.subtitle} onChange={e => update("subtitle", e.target.value)} placeholder="A short welcome message for customers" />
+            <small>{layout.subtitle.length}/180 characters</small>
           </div>
-          <div className="field">
-            <label htmlFor="market-columns">Product columns</label>
-            <select id="market-columns" value={layout.columns} onChange={e => update("columns", e.target.value as LayoutDraft["columns"])} style={{ padding: 12, border: "1px solid #dce5de", borderRadius: 10, background: "white" }}>
-              <option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option>
-            </select>
+          <div className="admin-planner-two-fields">
+            <div className="field">
+              <label htmlFor="market-columns">Grid columns</label>
+              <select id="market-columns" value={layout.columns} onChange={e => update("columns", e.target.value as LayoutDraft["columns"])}>
+                <option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="market-card-style">Card density</label>
+              <select id="market-card-style" value={layout.cardStyle} onChange={e => update("cardStyle", e.target.value as LayoutDraft["cardStyle"])}>
+                <option value="standard">Comfortable</option><option value="compact">Compact</option>
+              </select>
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="market-card-style">Product card style</label>
-            <select id="market-card-style" value={layout.cardStyle} onChange={e => update("cardStyle", e.target.value as LayoutDraft["cardStyle"])} style={{ padding: 12, border: "1px solid #dce5de", borderRadius: 10, background: "white" }}>
-              <option value="standard">Standard cards</option><option value="compact">Compact cards</option>
-            </select>
-          </div>
-          <div style={{ display: "grid", gap: 10, margin: "18px 0" }}>
-            <strong>Show on product cards</strong>
+          <div className="admin-planner-options">
+            <div className="admin-planner-option-title">Visible information</div>
             {([
               ["showBusiness", "Business name"],
-              ["showPrice", "Price"],
-              ["showSize", "Size"],
-              ["showDescription", "Description"],
-              ["showHero", "Marketplace introduction banner"],
+              ["showPrice", "Product price"],
+              ["showSize", "Product size"],
+              ["showDescription", "Product description"],
+              ["showHero", "Welcome banner"],
             ] as const).map(([key, label]) => (
-              <label key={key} style={{ display: "flex", gap: 9, alignItems: "center", fontSize: 14 }}>
-                <input type="checkbox" checked={layout[key]} onChange={e => update(key, e.target.checked)} /> {label}
+              <label className="admin-planner-toggle" key={key}>
+                <span>{label}</span><input type="checkbox" checked={layout[key]} onChange={e => update(key, e.target.checked)} /><i aria-hidden="true" />
               </label>
             ))}
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          <div className="admin-planner-actions">
             <button className="btn" type="button" onClick={saveDraft}>Save draft</button>
             <button className="btn secondary" type="button" onClick={resetDraft}>Reset</button>
           </div>
-          <p className="muted" style={{ fontSize: 12 }}>Draft is stored in this browser on this device. It is not published.</p>
+          <p className="admin-planner-footnote">Saved locally on this device. You can safely experiment without affecting customers.</p>
         </section>
 
-        <section style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
-            <h2 style={{ fontFamily: "Manrope", margin: 0 }}>Customer marketplace preview</h2>
-            <span className="tag">Preview only</span>
-          </div>
-          <div style={{ background: "#f6f8f5", border: "1px solid #e5ebe6", borderRadius: 18, padding: "clamp(14px, 3vw, 26px)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 24 }}>
-              <span className="brand">Biz<span>Connect</span></span>
-              <span className="muted" style={{ fontSize: 12 }}>Customer view</span>
+        <section className="admin-planner-preview-section">
+          <div className="admin-planner-preview-heading"><div><span>02 / LIVE CANVAS</span><h2>Customer preview</h2></div><span className="admin-planner-preview-status"><i /> Preview only</span></div>
+          <div className="admin-planner-browser">
+            <div className="admin-planner-browser-bar"><div className="admin-planner-browser-dots"><i /><i /><i /></div><span>bizconnect-kenya.onrender.com</span><span className="admin-planner-lock">⌑</span></div>
+            <div className="admin-planner-canvas">
+              <div className="admin-planner-store-nav"><span className="brand">Biz<span>Connect</span></span><span>Marketplace</span></div>
+              {layout.showHero && <div className="admin-planner-hero">
+                <span>THE BIZCONNECT MARKETPLACE</span>
+                <h2>{layout.title || "Your marketplace heading"}</h2>
+                <p>{layout.subtitle || "Your introduction text will appear here."}</p>
+                <div className="admin-planner-hero-mark">B</div>
+              </div>}
+              {!layout.showHero && <div className="admin-planner-no-hero"><h2>{layout.title || "Your marketplace heading"}</h2><p>{layout.subtitle}</p></div>}
+              <div className="admin-planner-products-heading"><div><span>CURATED FOR YOU</span><h3>Explore products</h3></div><small>{products.length ? `${products.length} available` : "Sample listings"}</small></div>
+              <div className="admin-preview-grid" style={{ gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))` }} data-density={layout.cardStyle}>
+                {previewProducts.map(item => {
+                  const imageUrl = safeImageUrl(item.image_url);
+                  return <article className="admin-planner-product" key={item.id}>
+                    {imageUrl ? <img src={imageUrl} alt={item.name} loading="lazy" onError={e => { e.currentTarget.style.display = "none"; }} /> : <div className="admin-planner-product-placeholder"><span>◇</span><small>Product image</small></div>}
+                    <div className="admin-planner-product-content">
+                      {layout.showBusiness && <div className="admin-planner-business">{item.business_name || "Business name"}</div>}
+                      <h4>{item.name}</h4>
+                      {layout.showPrice && <div className="admin-planner-price">KES {formatKes(item.price_kes)}</div>}
+                      {layout.showSize && item.size && <div className="admin-planner-size">Size: {item.size}</div>}
+                      {layout.showDescription && item.description && <p className="admin-planner-description">{item.description}</p>}
+                    </div>
+                  </article>;
+                })}
+              </div>
+              {!products.length && <p className="admin-planner-sample-note">Example listings are shown here. Real approved products will appear when available.</p>}
             </div>
-            {layout.showHero && <div style={{ background: "#123d2e", color: "white", borderRadius: 18, padding: "clamp(20px, 4vw, 34px)", marginBottom: 24 }}>
-              <div style={{ color: "#c9f36b", fontSize: 11, fontWeight: 800, letterSpacing: 1.5, textTransform: "uppercase" }}>BizConnect marketplace</div>
-              <h2 style={{ font: "800 clamp(25px, 4vw, 38px)/1.1 Manrope", margin: "12px 0" }}>{layout.title || "Marketplace heading"}</h2>
-              <p style={{ color: "#d4e4dc", margin: 0, lineHeight: 1.6 }}>{layout.subtitle}</p>
-            </div>}
-            {!layout.showHero && <h2 style={{ font: "800 28px Manrope", margin: "8px 0 20px" }}>{layout.title}</h2>}
-            <div className="admin-preview-grid" style={{ gridTemplateColumns: "repeat(" + layout.columns + ", minmax(0, 1fr))", gap: layout.cardStyle === "compact" ? 9 : 14 }}>
-              {sampleProducts.map(item => (
-                <article key={item.id} style={{ background: "white", border: "1px solid #e5ebe6", borderRadius: 14, overflow: "hidden", minWidth: 0 }}>
-                  {item.image_url ? <img src={item.image_url} alt={item.name} style={{ width: "100%", height: layout.cardStyle === "compact" ? 105 : 160, objectFit: "cover", display: "block" }} /> : <div style={{ height: layout.cardStyle === "compact" ? 105 : 160, display: "grid", placeItems: "center", background: "#eaf1eb", color: "#75877b", fontSize: 12 }}>Product photo</div>}
-                  <div style={{ padding: layout.cardStyle === "compact" ? 9 : 13 }}>
-                    {layout.showBusiness && <div style={{ color: "#6c7b74", fontSize: 11, overflowWrap: "anywhere" }}>{item.business_name || "Business name"}</div>}
-                    <h3 style={{ font: "700 15px Manrope", margin: "7px 0", overflowWrap: "anywhere" }}>{item.name}</h3>
-                    {layout.showPrice && <div style={{ color: "#087b55", font: "800 16px Manrope" }}>KES {Number(item.price_kes).toLocaleString("en-KE")}</div>}
-                    {layout.showSize && item.size && <div style={{ color: "#6c7b74", fontSize: 12, marginTop: 5 }}>Size: {item.size}</div>}
-                    {layout.showDescription && item.description && <p style={{ color: "#6c7b74", fontSize: 12, lineHeight: 1.5, marginBottom: 0 }}>{item.description}</p>}
-                  </div>
-                </article>
-              ))}
-            </div>
-            {products.length === 0 && <p className="muted" style={{ fontSize: 12, marginTop: 14 }}>Sample cards are shown until real approved products are available.</p>}
           </div>
+          <p className="admin-planner-caption">Preview uses current approved product listings where available. It is a design mock-up, not the published storefront.</p>
         </section>
       </div>
     </main>
