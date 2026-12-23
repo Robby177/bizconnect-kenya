@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth/server";
 import { sql } from "@/lib/db";
 import { normalizeKenyanPhone } from "@/lib/mpesa";
@@ -68,19 +67,6 @@ export async function POST(request: Request) {
   if (existing[0]?.role === "owner" && existing[0]?.approval_status === "suspended") {
     return NextResponse.json({ error: "This owner account is suspended. Contact BizConnect support." }, { status: 403 });
   }
-
-  await sql`
-    insert into profiles (user_id, email, full_name, role, approval_status)
-    values (${user.id}, ${email}, ${user.name || email}, 'owner', 'pending')
-    on conflict (user_id) do update set role = 'owner',
-      approval_status = case when profiles.role = 'owner' then profiles.approval_status else 'pending' end
-  `;
-  await sql`
-    insert into businesses (owner_user_id, name, description, phone, location)
-    values (${user.id}, ${name}, ${description}, ${phone}, ${location})
-    on conflict (owner_user_id) do update set name = excluded.name,
-      description = excluded.description, phone = excluded.phone, location = excluded.location
-  `;
 
   const [existingBusiness] = await sql`
     select id from businesses where owner_user_id = ${user.id} limit 1
