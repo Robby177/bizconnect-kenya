@@ -15,6 +15,7 @@ create table if not exists businesses (
   name text not null,
   description text not null default '',
   phone text not null default '',
+  whatsapp_phone text not null default '',
   location text not null default '',
   created_at timestamptz not null default now()
 );
